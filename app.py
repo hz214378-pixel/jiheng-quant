@@ -108,7 +108,7 @@ def rank(asc=0, num=80, sort="changepercent"):
 
 def rank_node(node, num=100):
     return jget(f"https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num={num}&sort=changepercent&asc=0&node={node}&symbol=&_s_r_a=page", 3)
-def pool_and_limit():
+def _pool_and_limit_compute():
     # 选股池铁律：只要创业板300/301，不要主板/科创688/北交所，不要权重老登大盘蓝筹（市值>800亿剔除）
     def _item(s):
         return {"code": s["code"], "name": s["name"], "pct": round(float(s.get("changepercent") or 0), 2),
@@ -122,10 +122,13 @@ def pool_and_limit():
         if 9.8 <= pct <= 30 and "ST" not in s["name"]:
             limit.append(_item(s))
     pool = []
-    try:
-        cyb = rank_node("cyb", 120)
-    except Exception:
-        cyb = []
+    cyb = []
+    for _try in range(2):
+        try:
+            cyb = rank_node("cyb", 120)
+            if cyb: break
+        except Exception:
+            cyb = []
     cands = []
     for s in cyb:
         code = str(s.get("code", ""))
@@ -247,7 +250,7 @@ def _allnet_hot():
     except Exception:
         pass
     return out
-def domestic_news():
+def _domestic_news_compute():
     d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=50&page=1", 15)
     out = []
     for x in d["result"]["data"]:
@@ -282,7 +285,7 @@ def _sina_foreign():
 RSS = [("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"),
        ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories"),
        ("金融时报", "https://www.ft.com/rss/home")]
-def foreign_news():
+def _foreign_news_compute():
     out = []
     for name, url in RSS:
         try:
@@ -308,7 +311,7 @@ def foreign_news():
     out += [x for x in _sina_foreign() if x["title"] not in seen]
     return _grade_sort(out[:30])
 
-def calendar():
+def _calendar_compute():
     root = ET.fromstring(raw("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", 300, "utf-8", "https://www.forexfactory.com/"))
     out = []
     for e in root.iter("event"):
@@ -345,9 +348,9 @@ def calendar():
         try: return _dt.datetime.strptime(e["date"], "%m-%d-%Y").date()
         except Exception: return _today
     import datetime as _dt3
-    out = [e for e in out if _d(e) >= _today - _dt3.timedelta(days=1)]
+    out = [e for e in out if _d(e) >= _today - _dt3.timedelta(days=7)]
     out.sort(key=_d)
-    return out[:40]
+    return out[:80]
 
 COMMODITIES = [("COMEX黄金", "GC=F", "美元/盎司"), ("COMEX白银", "SI=F", "美元/盎司"),
                ("WTI原油", "CL=F", "美元/桶"), ("布伦特原油", "BZ=F", "美元/桶"),
@@ -370,6 +373,7 @@ def assets(items):
 
 # 缓存先显+后台更新：有缓存立即返回，过期后台刷新，单路慢不拖整页
 _SWR = {}
+_BOARD = {"ts": 0, "data": None, "refreshing": False}
 _SWR_LOCK = threading.Lock()
 def _swr(key, fn, ttl=60):
     now = time.time()
@@ -573,6 +577,10 @@ def _night_bundle_compute():
 def akshare_bundle(): return _swr("akshare", _akshare_bundle_compute, 60)
 def openbb_bundle(): return _swr("openbb", _openbb_bundle_compute, 60)
 def cockpit_bundle(): return _swr("cockpit", _cockpit_bundle_compute, 120)
+def domestic_news(): return _swr("news_cn", _domestic_news_compute, 30)
+def foreign_news(): return _swr("news_en", _foreign_news_compute, 60)
+def pool_and_limit(): return _swr("pool", _pool_and_limit_compute, 15)
+def calendar(): return _swr("calendar", _calendar_compute, 300)
 def themes(): return _swr("themes", _themes_compute, 60)
 def money_flow_bundle(): return _swr("money_flow", _money_flow_bundle_compute, 60)
 def risk_bundle(): return _swr("risk", _risk_bundle_compute, 300)
@@ -1036,9 +1044,12 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
   +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
  let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
- cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.slice(0,18).map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
- try{let _today=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
-  let ev=(d.calendar||[]).filter(e=>e.bj_date==_today&&(e.impact=='高'||/CPI|Non-Farm|FOMC|Federal Funds|LPR|GDP|PCE|Unemployment|议息|非农/i.test(e.title)));
+ cal.innerHTML='<table><tr><th>事件</th><th>公布时间(北京)</th><th>重要</th><th>公布/预期/前值</th></tr>'+[...d.calendar].slice(-24).reverse().map(e=>`<tr><td>${e.country} ${esc(e.title)}</td><td>${e.bj_date||e.date} ${e.bj_time||e.time}</td><td>${e.impact}</td><td>${e.actual?'<b style="color:#00f5a0">'+esc(e.actual)+'</b>':'待公布'} / ${esc(e.forecast||'—')} / ${esc(e.previous||'—')}</td></tr>`).join('')+'</table><small>含本周历史记录，公布值留档可查</small>';
+ try{let _nowBj=new Date(Date.now()+8*3600e3);
+  let ev=(d.calendar||[]).filter(e=>{if(!(e.impact=='高'||/CPI|Non-Farm|FOMC|Federal Funds|LPR|GDP|PCE|Unemployment|议息|非农/i.test(e.title)))return false;
+   if(!e.bj_date)return false;let start=new Date(e.bj_date+'T00:00:00Z');let exp=new Date(start.getTime()+86400e3+9.5*3600e3);
+   while(exp.getUTCDay()==0||exp.getUTCDay()==6)exp=new Date(exp.getTime()+86400e3);
+   return _nowBj>=start&&_nowBj<exp});
   let html=ev.length?'<div class=ticker-in>'+(ev.map(e=>{let act=e.actual?`<b style="color:#00f5a0">公布 ${esc(e.actual)}</b>`:'<b style="color:#ffb020">待公布</b>';
     let dir='';if(e.actual&&e.forecast){let a=parseFloat(e.actual),f=parseFloat(e.forecast);if(!isNaN(a)&&!isNaN(f))dir=a>f?' <span style="color:#ff3860">超预期</span>':a<f?' <span style="color:#00e676">不及预期</span>':' <span>符合预期</span>'}
     return `📢 <b>${esc(e.country)} ${esc(e.title)}</b> 北京时间 ${e.bj_time} 公布 · 前值 ${esc(e.previous||'—')} · 预期 ${esc(e.forecast||'—')} · ${act}${dir}`}).join('　　｜　　')+'　　｜　　').repeat(2)+'</div>':'';
@@ -1165,7 +1176,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v36-data-ticker';
+const CACHE='jiheng-shell-v38-board-cache';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1243,7 +1254,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-36-data-ticker", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-38-board-cache", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -1279,73 +1290,85 @@ class H(BaseHTTPRequestHandler):
                 eq = equations(quote["pct"], 0, quote["amount"], kl, quote)
                 self.sendj({"code": c, "source": src, "klines": kl[-250:], "eq": eq, **quote})
             elif u.path == "/api/board":
-                def _indices():
-                    idx = sina_quote(["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"])
-                    _syms = ["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"]
-                    indices = [idx[k] for k in _syms if k in idx]
-                    def _spark(s):
-                        try: return index_spark(s)
-                        except Exception: return []
-                    with ThreadPoolExecutor(max_workers=6) as _ex:
-                        for it, sp in zip(indices, _ex.map(_spark, _syms)):
-                            it["spark"] = sp
-                    return indices
-                def safe(fn, default):
-                    try: return fn()
-                    except Exception: return default
-                def _res(f, default, timeout=6):
-                    try: return f.result(timeout=timeout)
-                    except Exception: return default
-                with ThreadPoolExecutor(max_workers=12) as ex:
-                    f_idx = ex.submit(safe, _indices, [])
-                    f_pool = ex.submit(safe, pool_and_limit, ([], []))
-                    f_cn = ex.submit(safe, domestic_news, [])
-                    f_en = ex.submit(safe, foreign_news, [])
-                    f_cal = ex.submit(safe, calendar, [])
-                    f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
-                    f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
-                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {}); f_ck = ex.submit(safe, cockpit_bundle, {}); f_mf = ex.submit(safe, money_flow_bundle, {}); f_rk = ex.submit(safe, risk_bundle, {}); f_ipo = ex.submit(safe, ipo_bundle, {}); f_night = ex.submit(safe, night_bundle, {})
-                    indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 8); news_cn = _res(f_cn, []); news_en = _res(f_en, [])
-                    theme_list = _res(f_themes, [])
-                    # equation fusion for pool (parallel klines, cached)
-                    pool_quotes = {}
-                    try: pool_quotes = sina_quote([sym(x["code"]) for x in pool])
-                    except Exception: pass
-                    def enrich(it):
-                        try:
-                            kl = append_today(klines_sina(it["code"], 120), pool_quotes.get(sym(it["code"])))
-                            q = pool_quotes.get(sym(it["code"]))
-                            eq = equations(it["pct"], it["turnover"], it["amount"], kl, q, theme_list[0]["pct"] if theme_list else 0)
-                            it["eq"] = eq["fusion"]; it["factors"] = eq["factors"]; it["ind"] = eq["indicators"]
-                        except Exception:
-                            it["eq"] = 50; it["factors"] = []; it["ind"] = {}
-                        return it
-                    with ThreadPoolExecutor(max_workers=20) as ex2:
-                        try:
-                            pool = list(ex2.map(enrich, pool, timeout=2.5))
-                        except Exception:
-                            for _it in pool:
-                                _it.setdefault("eq", 50); _it.setdefault("factors", []); _it.setdefault("ind", {})
-                    pool.sort(key=lambda x: x.get("eq", 0), reverse=True)
-                    for t in theme_list:
-                        t["decay_r"] = clamp(50 + t["pct"] * 9 - max(0, t["leader_pct"] - 9) * 4)
-                        t["contagion"] = clamp(45 + t["pct"] * 8 + min(t["count"], 60) * 0.3)
-                    market_eq = []
-                    if pool and pool[0].get("factors"):
-                        for i, name in enumerate(EQ_NAMES):
-                            vals = [x["factors"][i]["score"] for x in pool if x.get("factors")]
-                            market_eq.append({"name": name, "score": round(sum(vals)/len(vals),1) if vals else 50})
-                    market_fusion = round(sum(x["score"] for x in market_eq)/len(market_eq),1) if market_eq else 50
-                    cal = _res(f_cal, []); comm = _res(f_comm, []); crypto = _res(f_crypto, [])
-                score = min(100, max(0, 35 + len(limit) + len(pool)))
-                main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
-                self.sendj({"akshare": _res(f_ak, {}, 4), "openbb": _res(f_ob, {}, 4), "cockpit": _res(f_ck, {}, 4), "money_flow": _res(f_mf, {}, 4), "risk": _res(f_rk, {}, 4), "ipo": _res(f_ipo, {}, 4), "night": _res(f_night, {}, 4), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
-                            "news_cn": news_cn, "news_en": news_en, "calendar": cal,
-                            "commodities": comm, "crypto": crypto,
-                            "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
-                                        "note": "按涨幅榜前100强势样本估算"},
-                            "freshness": {"indices": (indices[0]["date"]+" "+indices[0]["time"]) if indices else "", "themes": (theme_list[0].get("data_date","")+" "+theme_list[0].get("data_time","")) if theme_list else "", "limitup": (limit[0].get("data_date","")+" "+limit[0].get("ticktime","")) if limit else "", "pool": (pool[0].get("data_date","")+" "+pool[0].get("ticktime","")) if pool else "", "news_cn": news_cn[0]["time"] if news_cn else "", "news_en": news_en[0]["time"] if news_en else "", "commodities": comm[0].get("data_time","") if comm else "", "crypto": crypto[0].get("data_time","") if crypto else ""},
-                            "updated": bjfull()})
+                _force = "force=1" in (u.query or "")
+                if not _force and _BOARD["data"] is not None:
+                    self.sendj(_BOARD["data"])
+                    if time.time() - _BOARD["ts"] > 15 and not _BOARD["refreshing"]:
+                        _BOARD["refreshing"] = True
+                        def _refresh_board():
+                            try: urllib.request.urlopen(f"http://127.0.0.1:{self.server.server_address[1]}/api/board?force=1", timeout=40).read()
+                            except Exception: pass
+                            _BOARD["refreshing"] = False
+                        threading.Thread(target=_refresh_board, daemon=True).start()
+                else:
+                    def _indices():
+                        idx = sina_quote(["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"])
+                        _syms = ["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"]
+                        indices = [idx[k] for k in _syms if k in idx]
+                        def _spark(s):
+                            try: return index_spark(s)
+                            except Exception: return []
+                        with ThreadPoolExecutor(max_workers=6) as _ex:
+                            for it, sp in zip(indices, _ex.map(_spark, _syms)):
+                                it["spark"] = sp
+                        return indices
+                    def safe(fn, default):
+                        try: return fn()
+                        except Exception: return default
+                    def _res(f, default, timeout=6):
+                        try: return f.result(timeout=timeout)
+                        except Exception: return default
+                    with ThreadPoolExecutor(max_workers=12) as ex:
+                        f_idx = ex.submit(safe, _indices, [])
+                        f_pool = ex.submit(safe, pool_and_limit, ([], []))
+                        f_cn = ex.submit(safe, domestic_news, [])
+                        f_en = ex.submit(safe, foreign_news, [])
+                        f_cal = ex.submit(safe, calendar, [])
+                        f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
+                        f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
+                        f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {}); f_ck = ex.submit(safe, cockpit_bundle, {}); f_mf = ex.submit(safe, money_flow_bundle, {}); f_rk = ex.submit(safe, risk_bundle, {}); f_ipo = ex.submit(safe, ipo_bundle, {}); f_night = ex.submit(safe, night_bundle, {})
+                        indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 8); news_cn = _res(f_cn, []); news_en = _res(f_en, [])
+                        theme_list = _res(f_themes, [])
+                        # equation fusion for pool (parallel klines, cached)
+                        pool_quotes = {}
+                        try: pool_quotes = sina_quote([sym(x["code"]) for x in pool])
+                        except Exception: pass
+                        def enrich(it):
+                            try:
+                                kl = append_today(klines_sina(it["code"], 120), pool_quotes.get(sym(it["code"])))
+                                q = pool_quotes.get(sym(it["code"]))
+                                eq = equations(it["pct"], it["turnover"], it["amount"], kl, q, theme_list[0]["pct"] if theme_list else 0)
+                                it["eq"] = eq["fusion"]; it["factors"] = eq["factors"]; it["ind"] = eq["indicators"]
+                            except Exception:
+                                it["eq"] = 50; it["factors"] = []; it["ind"] = {}
+                            return it
+                        with ThreadPoolExecutor(max_workers=20) as ex2:
+                            try:
+                                pool = list(ex2.map(enrich, pool, timeout=2.5))
+                            except Exception:
+                                for _it in pool:
+                                    _it.setdefault("eq", 50); _it.setdefault("factors", []); _it.setdefault("ind", {})
+                        pool.sort(key=lambda x: x.get("eq", 0), reverse=True)
+                        for t in theme_list:
+                            t["decay_r"] = clamp(50 + t["pct"] * 9 - max(0, t["leader_pct"] - 9) * 4)
+                            t["contagion"] = clamp(45 + t["pct"] * 8 + min(t["count"], 60) * 0.3)
+                        market_eq = []
+                        if pool and pool[0].get("factors"):
+                            for i, name in enumerate(EQ_NAMES):
+                                vals = [x["factors"][i]["score"] for x in pool if x.get("factors")]
+                                market_eq.append({"name": name, "score": round(sum(vals)/len(vals),1) if vals else 50})
+                        market_fusion = round(sum(x["score"] for x in market_eq)/len(market_eq),1) if market_eq else 50
+                        cal = _res(f_cal, []); comm = _res(f_comm, []); crypto = _res(f_crypto, [])
+                    score = min(100, max(0, 35 + len(limit) + len(pool)))
+                    main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
+                    _payload = {"akshare": _res(f_ak, {}, 4), "openbb": _res(f_ob, {}, 4), "cockpit": _res(f_ck, {}, 4), "money_flow": _res(f_mf, {}, 4), "risk": _res(f_rk, {}, 4), "ipo": _res(f_ipo, {}, 4), "night": _res(f_night, {}, 4), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
+                                "news_cn": news_cn, "news_en": news_en, "calendar": cal,
+                                "commodities": comm, "crypto": crypto,
+                                "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
+                                            "note": "按涨幅榜前100强势样本估算"},
+                                "freshness": {"indices": (indices[0]["date"]+" "+indices[0]["time"]) if indices else "", "themes": (theme_list[0].get("data_date","")+" "+theme_list[0].get("data_time","")) if theme_list else "", "limitup": (limit[0].get("data_date","")+" "+limit[0].get("ticktime","")) if limit else "", "pool": (pool[0].get("data_date","")+" "+pool[0].get("ticktime","")) if pool else "", "news_cn": news_cn[0]["time"] if news_cn else "", "news_en": news_en[0]["time"] if news_en else "", "commodities": comm[0].get("data_time","") if comm else "", "crypto": crypto[0].get("data_time","") if crypto else ""},
+                                "updated": bjfull()}
+                    _BOARD["data"] = _payload; _BOARD["ts"] = time.time(); self.sendj(_payload)
             else:
                 self.send_response(404); self.end_headers()
         except Exception as e:
@@ -1369,9 +1392,11 @@ def _warm():
         sina_quote(["sh000001"])
     except Exception:
         pass
-    for _fn in (money_flow_bundle, risk_bundle, ipo_bundle, night_bundle, akshare_bundle, openbb_bundle, cockpit_bundle):
+    for _fn in (domestic_news, foreign_news, pool_and_limit, calendar, themes, money_flow_bundle, risk_bundle, ipo_bundle, night_bundle, akshare_bundle, openbb_bundle, cockpit_bundle):
         try: _fn()
         except Exception: pass
+    try: urllib.request.urlopen(f"http://127.0.0.1:{os.environ.get('PORT','3000')}/api/board?force=1", timeout=40).read()
+    except Exception: pass
     READY["ready"] = True
     READY["warmed_at"] = bjfull()
 
