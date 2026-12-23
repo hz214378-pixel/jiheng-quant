@@ -158,6 +158,45 @@ def _clean_text(t):
     for junk in ["职业","作者：","编辑：","来源：","责任编辑"]:
         t = t.replace(junk, "")
     return t.strip(" ：:·-")
+# 新闻分级：★★★重磅 / ★★重要 / ★一般，按重要性排序（同级新到旧）
+_HEAVY = ["国务院","中央政治局","中央经济工作会议","中国人民银行","央行","证监会","银保监","金融监管总局","财政部","发改委","降息","加息","降准","LPR","逆回购","MLF","重要讲话","重大政策","重磅","停牌","重大重组","借壳","退市风险","立案调查","证监会调查","业绩暴增","业绩暴跌","净利润大增","净利润大降","扭亏","预亏","爆雷","违约","破产","制裁","关税战","贸易战",
+"Federal Reserve","Fed ","rate cut","rate hike","interest rate","inflation","CPI","PCE","jobs report","unemployment","tariff","sanction","recession","OPEC","war ","missile","nuclear"]
+_IMPORTANT = ["回购","分红","中标","订单","增持","减持","业绩","净利润","营收","半导体","人工智能","机器人","低空经济","创新药","房地产","消费","出口","进口","PMI","GDP","社融","信贷","ETF","北向资金","主力资金","成交额","IPO","上市","监管","处罚","收购","并购","股权转让","重大合同","投产","产能","涨价","降价","涨停","跌停","新高","新低","突破","获批","临床","芯片","算力","新能源","光伏","锂电","汽车销量","交付量",
+"earnings","Nvidia","Apple","Tesla","Microsoft","Amazon","Alphabet","Meta","S&P","Nasdaq","Dow Jones","Treasury yield","oil price","gold price","China","Trump","Powell","ECB","Bank of Japan","stock market","shares surge","shares fall","beat estimates","misses estimates"]
+_SRC_W = {"财联社":14,"第一财经":12,"证券时报":12,"上海证券报":12,"财新":12,"华尔街见闻":10,"东方财富":8,"新浪财经":6,"彭博":14,"路透":14,"华尔街日报":13,"CNBC":10,"金融时报":11,"MarketWatch":9}
+def _grade_news(out):
+    import re as _re, datetime as _dt
+    now = _dt.datetime.now()
+    for n in out:
+        text = (n.get("title","") + " " + n.get("content",""))
+        score = _SRC_W.get(n.get("source",""), 4)
+        score += min(50, 50 * sum(1 for k in _HEAVY if k.lower() in text.lower()))
+        score += min(33, 11 * sum(1 for k in _IMPORTANT if k.lower() in text.lower()))
+        for m in _re.findall(r"(\d+(?:\.\d+)?)\s*亿", text):
+            v = float(m)
+            score += 18 if v >= 1000 else 12 if v >= 100 else 6 if v >= 10 else 0
+            break
+        try:
+            t = _dt.datetime.strptime(str(now.year) + "-" + n.get("time","")[:11], "%Y-%m-%d %H:%M")
+            hrs = (now - t).total_seconds() / 3600
+            score += 10 if hrs < 2 else 6 if hrs < 6 else 3 if hrs < 24 else 0
+        except Exception:
+            pass
+        n["score"] = score
+        if score >= 60:
+            n["level"], n["grade"] = 3, "★★★ 重磅"
+        elif score >= 30:
+            n["level"], n["grade"] = 2, "★★ 重要"
+        else:
+            n["level"], n["grade"] = 1, "★ 一般"
+    out.sort(key=lambda x: (-x.get("level",1), -x.get("score",0),))
+    # 同级同分段内保持时间新到旧：先按时间排再稳定按等级/分数排
+    return out
+def _grade_sort(out):
+    # 先时间新到旧（time 为 MM-DD HH:MM 字符串可直接比），再按等级分数稳定排序
+    out.sort(key=lambda x: x.get("time",""), reverse=True)
+    _grade_news(out)
+    return out
 def domestic_news():
     d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=50&page=1", 15)
     out = []
@@ -170,7 +209,7 @@ def domestic_news():
                     "title": title, "content": content or title, "url": x.get("url", "")})
         if len(out) >= 30:
             break
-    return out
+    return _grade_sort(out)
 
 RSS = [("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"),
        ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories"),
@@ -197,7 +236,7 @@ def foreign_news():
                     break
         except Exception:
             continue
-    return out[:30]
+    return _grade_sort(out[:30])
 
 def calendar():
     root = ET.fromstring(raw("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", 300, "utf-8", "https://www.forexfactory.com/"))
@@ -528,7 +567,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1}}
-.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
+.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
 <div id=installTip></div>
@@ -573,7 +612,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class=card data-sec="题材涨停"><h2>题材涨停 · 涨停强势股</h2><div id=limitup>加载中…</div></section>
 <section class=card data-sec="题材涨停"><h2>行业题材全景 <small>热度衰减R · 联动传染</small></h2><div id=themeAll>加载中…</div></section>
 
-<section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻</h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
+<section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻 <small>★★★重磅 · ★★重要 · ★一般，按重要性排序</small></h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
 
 <section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
 <section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
@@ -644,7 +683,7 @@ let _ks=[];function draw(ks){_ks=ks||[];let x=k.getContext('2d'),W=k.width,H=k.h
  vx.fillStyle='#8fb8d8';vx.font='14px sans-serif';vx.fillText('成交量',55,14)}
 
 k.addEventListener('pointermove',e=>{if(!_ks.length)return;let r=k.getBoundingClientRect(),a=_ks.slice(-120),i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*1100-55)/((1100-70)/a.length))));let v=a[i];kTip.innerHTML=`${v[0]} 开${v[1]} 收<b class="${v[2]>=v[1]?'up':'down'}">${v[2]}</b> 高${v[3]} 低${v[4]} 量${(v[5]/10000).toFixed(0)}万手`;draw(_ks);let x=k.getContext('2d'),px=55+i*(1030/a.length);x.strokeStyle='#7ee7ff';x.setLineDash([5,5]);x.beginPath();x.moveTo(px,25);x.lineTo(px,300);x.stroke();x.setLineDash([])});
-let _newsStore={cn:[],en:[]};const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent=n.source+' · '+n.time;readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}const newsHtml=(list,side)=>{let h='<div class=timeline>'+list.map((n,i)=>`<div class=newsitem onclick="openNews('${side}',${i})"><small>${esc(n.time)} · ${esc(n.source)}</small><br><b>${esc(n.title)}</b><p>${esc(n.content||'')}</p></div>`).join('')+'</div>';return h+h};
+let _newsStore={cn:[],en:[]};const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent=(n.grade?n.grade+'　':'')+n.source+' · '+n.time;readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}const newsHtml=(list,side)=>{let h='<div class=timeline>'+list.map((n,i)=>`<div class=newsitem onclick="openNews('${side}',${i})"><small><span class=rank>第${i+1}条</span>　<span class="grade g${n.level||1}">${esc(n.grade||'★ 一般')}</span><br>${esc(n.time)} · ${esc(n.source)}</small><b>${esc(n.title)}</b><p>${esc(n.content||'')}</p></div>`).join('')+'</div>';return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
 /* 新闻双栏：不碰一直滚，手指按住/滑动停下自由滑，松手稍等恢复 */
 document.querySelectorAll('.news-scroll').forEach(box=>{
@@ -769,7 +808,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v21-news-noframe';
+const CACHE='jiheng-shell-v22-news-grade';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -847,7 +886,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-21-news-noframe", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-22-news-grade", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
