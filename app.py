@@ -612,7 +612,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class=card data-sec="题材涨停"><h2>题材涨停 · 涨停强势股</h2><div id=limitup>加载中…</div></section>
 <section class=card data-sec="题材涨停"><h2>行业题材全景 <small>热度衰减R · 联动传染</small></h2><div id=themeAll>加载中…</div></section>
 
-<section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻 <small>★★★重磅 · ★★重要 · ★一般，按重要性排序</small></h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
+<section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻</h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
 
 <section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
 <section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
@@ -685,7 +685,6 @@ let _ks=[];function draw(ks){_ks=ks||[];let x=k.getContext('2d'),W=k.width,H=k.h
 k.addEventListener('pointermove',e=>{if(!_ks.length)return;let r=k.getBoundingClientRect(),a=_ks.slice(-120),i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*1100-55)/((1100-70)/a.length))));let v=a[i];kTip.innerHTML=`${v[0]} 开${v[1]} 收<b class="${v[2]>=v[1]?'up':'down'}">${v[2]}</b> 高${v[3]} 低${v[4]} 量${(v[5]/10000).toFixed(0)}万手`;draw(_ks);let x=k.getContext('2d'),px=55+i*(1030/a.length);x.strokeStyle='#7ee7ff';x.setLineDash([5,5]);x.beginPath();x.moveTo(px,25);x.lineTo(px,300);x.stroke();x.setLineDash([])});
 let _newsStore={cn:[],en:[]};const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent=(n.grade?n.grade+'　':'')+n.source+' · '+n.time;readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}const newsHtml=(list,side)=>{let h='<div class=timeline>'+list.map((n,i)=>`<div class=newsitem onclick="openNews('${side}',${i})"><small><span class=rank>第${i+1}条</span>　<span class="grade g${n.level||1}">${esc(n.grade||'★ 一般')}</span><br>${esc(n.time)} · ${esc(n.source)}</small><b>${esc(n.title)}</b><p>${esc(n.content||'')}</p></div>`).join('')+'</div>';return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
-/* 新闻双栏：不碰一直滚，手指按住/滑动停下自由滑，松手稍等恢复 */
 document.querySelectorAll('.news-scroll').forEach(box=>{
  let hold=false,resumeAt=0,startY=0,moved=false,suppress=false;
  const speed=parseFloat(box.dataset.speed||'0.4');
@@ -808,7 +807,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v22-news-grade';
+const CACHE='jiheng-shell-v23-news-clean';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -886,7 +885,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-22-news-grade", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-23-news-clean", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
