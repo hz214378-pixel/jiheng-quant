@@ -168,7 +168,7 @@ def assets(items):
                     "unit": it[2] if len(it) > 2 else "美元",
                     "spark": [round(r[2], 4) for r in d["klines"][-30:]]}
         except Exception:
-            return {"name": name, "data_time": d.get("data_time",""), "price": None, "pct": 0, "unit": "", "spark": []}
+            return {"name": name, "data_time": "", "price": None, "pct": 0, "unit": "", "spark": []}
     with ThreadPoolExecutor(max_workers=6) as ex:
         return list(ex.map(one, items))
 
