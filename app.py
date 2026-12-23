@@ -516,7 +516,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class="card wide" data-sec="情绪周期"><h2>情绪周期 <small>涨停强势 · 情绪分 · 方程式融合</small></h2><div id=emotionCycle>加载中…</div><div id=cycleEq style="margin-top:14px"></div></section>
 <section class="card wide" data-sec="VIP消息"><h2>👑 VIP消息</h2><div style="line-height:1.9;font-size:16px"><p>重要消息档 <b style="color:#ffd166">168元/月</b> · 一般档 <b style="color:#7ee7ff">68元/月</b></p><p>公开版只显示说明，不显示VIP一手消息内容。开通请联系主人确认后发开通码；数据板块对所有人免费只读。</p><small>股市有风险，投资需谨慎。</small></div></section>
 <section class="card wide" data-sec="全栈数据"><h2>全栈数据 · AKShare数据层 <small>akfamily/akshare 接口类目 · 实时状态</small></h2><div id=fullstack>加载中…</div><div id=akshare>加载中…</div></section>
-<section class="card wide" data-sec="策略蒸馏"><h2>🧬 策略蒸馏</h2><div style="line-height:1.9;font-size:16px"><p>主人专属板块，公开版不显示交割单、假设与回测证据。</p><p>真跑蒸馏需实盘交割单与L2逐笔数据，无数据不编收益。</p><small>股市有风险，投资需谨慎。</small></div></section>
+<section class="card wide" data-sec="策略蒸馏"><h2>🧬 策略蒸馏 · 量化研究手册融合</h2><div style="line-height:1.9"><p>主人专属数据不公开。以下为方法框架（借鉴 QuantML 量化研究手册思路，自行整理）：</p><ol><li>认知与成本：T+1、涨跌停、印花税、冲击成本先算清</li><li>数据防泄漏：PIT时点对齐，财报只用当时可见版本，防未来函数</li><li>特征因子：量价/基本面/订单失衡，去极值标准化中性化</li><li>因子评估：IC/RankIC/ICIR、分层单调性、衰减半衰期</li><li>机器学习：Purged+Embargo交叉验证，防标签泄漏</li><li>风险组合：Barra风险、跟踪误差、换手约束</li><li>全真回测：涨跌停不可成交、停牌、成本摩擦</li><li>归因监控：Brinson/Barra归因、漂移预警、熔断</li></ol><p>检查清单：零未来函数 □ 成本齐全 □ 样本外盲测 □ 假因子排查 □</p><small>概念方法学习参考，不荐股不承诺收益。股市有风险，投资需谨慎。</small></div></section>
 </main>
 <footer>玑衡 JIHENG Quant 公开终端 · 数据源 AKShare数据层(新浪)/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
 <script>
@@ -750,7 +750,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-12-akshare", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-13-handbook", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
