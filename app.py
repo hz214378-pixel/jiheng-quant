@@ -508,10 +508,8 @@ canvas{width:100%}#k{height:320px}.spark{height:48px}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 5px;border-bottom:1px solid #102a44;text-align:right}
 td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:hover{background:#00f5a011}
 .eqbadge{display:inline-block;background:linear-gradient(90deg,#00b37a,#0077ff);border-radius:8px;padding:2px 9px;font-weight:700;color:#fff}
-.scrollbox{height:380px;overflow:hidden}.scrollin{animation:up 65s linear infinite}
-.scrollbox:hover .scrollin,.scrollbox:active .scrollin{animation-play-state:paused}
-@keyframes up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
-.timeline{position:relative;margin-left:8px;padding-left:16px;border-left:2px solid #1e5f8a}.newsitem{position:relative;padding:10px 0;border-bottom:1px solid #102a44;line-height:1.5;cursor:pointer}.newsitem:before{content:'';position:absolute;left:-23px;top:16px;width:10px;height:10px;border-radius:50%;background:#00f5a0;box-shadow:0 0 8px #00f5a0}.newsitem small{color:#7ee7ff}.newsitem p{margin:4px 0 0;color:#b9d6ee;font-size:12px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#reader{position:fixed;inset:0;background:#01060ee8;z-index:99;display:none;padding:18px;overflow:auto}#reader .box{max-width:760px;margin:40px auto;background:#04101f;border:1px solid #1e5f8a;border-radius:16px;padding:20px;line-height:1.8}#reader button{float:right}
+.scrollbox{height:380px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}.scrollbox::-webkit-scrollbar{display:none}.scrollin{will-change:scroll-position}
+.timeline{position:relative;margin-left:7px;padding-left:18px;border-left:1px solid #1e5f8a88}.newsitem{position:relative;padding:17px 2px 19px 0;border-bottom:1px solid #102a4433;line-height:1.68;cursor:pointer}.newsitem:before{content:'';position:absolute;left:-24px;top:24px;width:9px;height:9px;border-radius:50%;background:#00f5a0;box-shadow:0 0 8px #00f5a0}.newsitem small{display:block;margin-bottom:6px;color:#7ee7ff}.newsitem b{line-height:1.6}.newsitem p{margin:8px 0 0;color:#b9d6ee;font-size:12.5px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#reader{position:fixed;inset:0;background:#01060ee8;z-index:99;display:none;padding:18px;overflow:auto}#reader .box{max-width:760px;margin:40px auto;background:#04101f;border:1px solid #1e5f8a;border-radius:16px;padding:20px;line-height:1.8}#reader button{float:right}
 .searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0}
 #suggest div{padding:10px;border-bottom:1px solid #102a44;cursor:pointer}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
@@ -530,7 +528,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1}}
-.news2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.newscol{min-width:0;background:#020a14;border:1px solid #123a5c;border-radius:14px;padding:10px}.newscol h3{margin:0 0 8px;color:#7ee7ff;font-size:15px}.news2 .scrollbox{height:420px}.news2 .newsitem{font-size:13px;overflow-wrap:anywhere}#newsCn .newsitem,#newsEn .newsitem{font-size:12px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news2{gap:6px}.newscol{padding:7px}.newscol h3{font-size:13px}.news2 .newsitem{font-size:12px;line-height:1.45}}
+.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
 <div id=installTip></div>
@@ -575,7 +573,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class=card data-sec="题材涨停"><h2>题材涨停 · 涨停强势股</h2><div id=limitup>加载中…</div></section>
 <section class=card data-sec="题材涨停"><h2>行业题材全景 <small>热度衰减R · 联动传染</small></h2><div id=themeAll>加载中…</div></section>
 
-<section class="card wide" data-sec="重要新闻"><h2>重要新闻 · 国内国外并排</h2><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;width:100%;align-items:start"><div style="min-width:0;background:#1a0505;border:2px solid #ff3860;border-radius:14px;padding:8px"><h3 style="margin:0 0 8px;color:#fff;background:#c4002e;border-radius:8px;padding:6px;text-align:center;font-size:16px">国内新闻</h3><small id=newsCnTime></small><div class=scrollbox style="height:460px"><div class=scrollin id=newsCn>加载中…</div></div></div><div style="min-width:0;background:#020a1a;border:2px solid #00b7ff;border-radius:14px;padding:8px"><h3 style="margin:0 0 8px;color:#fff;background:#0057c4;border-radius:8px;padding:6px;text-align:center;font-size:16px">国外新闻</h3><small id=newsEnTime></small><div class=scrollbox style="height:460px"><div class=scrollin id=newsEn style="animation-duration:80s">加载中…</div></div></div></div></section>
+<section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻</h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
 
 <section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
 <section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
@@ -648,6 +646,28 @@ let _ks=[];function draw(ks){_ks=ks||[];let x=k.getContext('2d'),W=k.width,H=k.h
 k.addEventListener('pointermove',e=>{if(!_ks.length)return;let r=k.getBoundingClientRect(),a=_ks.slice(-120),i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*1100-55)/((1100-70)/a.length))));let v=a[i];kTip.innerHTML=`${v[0]} 开${v[1]} 收<b class="${v[2]>=v[1]?'up':'down'}">${v[2]}</b> 高${v[3]} 低${v[4]} 量${(v[5]/10000).toFixed(0)}万手`;draw(_ks);let x=k.getContext('2d'),px=55+i*(1030/a.length);x.strokeStyle='#7ee7ff';x.setLineDash([5,5]);x.beginPath();x.moveTo(px,25);x.lineTo(px,300);x.stroke();x.setLineDash([])});
 let _newsStore={cn:[],en:[]};const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent=n.source+' · '+n.time;readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}const newsHtml=(list,side)=>{let h='<div class=timeline>'+list.map((n,i)=>`<div class=newsitem onclick="openNews('${side}',${i})"><small>${esc(n.time)} · ${esc(n.source)}</small><br><b>${esc(n.title)}</b><p>${esc(n.content||'')}</p></div>`).join('')+'</div>';return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
+/* 新闻双栏：不碰一直滚，手指按住/滑动停下自由滑，松手稍等恢复 */
+document.querySelectorAll('.news-scroll').forEach(box=>{
+ let hold=false,resumeAt=0,startY=0,moved=false,suppress=false;
+ const speed=parseFloat(box.dataset.speed||'0.4');
+ const stop=()=>{hold=true;clearTimeout(box._rt)};
+ const release=()=>{clearTimeout(box._rt);box._rt=setTimeout(()=>{hold=false},1800)};
+ box.addEventListener('pointerdown',e=>{stop();startY=e.clientY;moved=false},{passive:true});
+ box.addEventListener('pointermove',e=>{if(Math.abs(e.clientY-startY)>8)moved=true},{passive:true});
+ ['pointerup','pointercancel','pointerleave'].forEach(ev=>box.addEventListener(ev,()=>{if(moved)suppress=true;release()},{passive:true}));
+ box.addEventListener('touchstart',stop,{passive:true});
+ box.addEventListener('touchend',release,{passive:true});
+ box.addEventListener('wheel',()=>{stop();release()},{passive:true});
+ box.addEventListener('mouseenter',stop);box.addEventListener('mouseleave',release);
+ box.addEventListener('click',e=>{if(suppress){suppress=false;e.preventDefault();e.stopPropagation()}},true);
+ (function tick(){
+   if(!hold&&!document.hidden&&box.offsetParent!==null){
+     const half=box.scrollHeight/2;
+     if(half>box.clientHeight){box.scrollTop+=speed;if(box.scrollTop>=half)box.scrollTop-=half}
+   }
+   requestAnimationFrame(tick);
+ })();
+});
 let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.hidden)return;_loading=true;try{let d=await j('/api/board');
  status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新 · 题材 '+(d.freshness?d.freshness.themes:'')+' · 涨停 '+(d.freshness?d.freshness.limitup:'');
  [commTime,cryptoTime,newsCnTime,newsEnTime].forEach(e=>e.textContent='更新 '+d.updated);
@@ -749,7 +769,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v20-news-timeline';
+const CACHE='jiheng-shell-v21-news-noframe';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -827,7 +847,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-20-news-timeline", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-21-news-noframe", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
