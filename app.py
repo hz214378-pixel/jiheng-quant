@@ -520,7 +520,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class="card wide" data-sec="行情K线·个股"><h2>行情K线 · 个股终端 <small>MA5/10/20/60 · MACD · RSI · KDJ · 筹码成本</small></h2>
 <div class=searchrow><input id=q placeholder="输入股票名称/拼音/代码，如 杭钢股份 / 600126"><button onclick=doSearch()>搜索</button></div>
 <div id=suggest></div><div id=quote>加载中…</div>
-<canvas id=k width=1100 height=320></canvas><canvas id=vol width=1100 height=90></canvas>
+<div id=kTip style="min-height:24px;color:#7ee7ff;font-size:14px">触摸/移动十字线查K线 · 图表引擎 D3/ECharts/KLineChart轻量适配</div><canvas id=k width=1100 height=320 style="touch-action:pan-y"></canvas><canvas id=vol width=1100 height=90></canvas>
 <div class=kpis id=indKpis></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
 <div><h2 style="font-size:16px">🧮 个股方程式融合</h2><div id=stockEq></div></div>
@@ -586,7 +586,7 @@ async function loadStock(code){if(code){curCode=code;showSecByName('行情K线·
   book.innerHTML='<table><tr><th>档位</th><th>价</th><th>量(手)</th></tr>'+d.asks.slice().reverse().map((a,i)=>`<tr><td>卖${5-i}</td><td>${a[0]}</td><td>${(a[1]/100).toFixed(0)}</td></tr>`).join('')
    +d.bids.map((a,i)=>`<tr><td>买${i+1}</td><td>${a[0]}</td><td>${(a[1]/100).toFixed(0)}</td></tr>`).join('')+'</table>';
   draw(d.klines)}catch(e){quote.innerHTML='行情加载失败，正在自动重试…';setTimeout(()=>loadStock(),5000)}}
-function draw(ks){let x=k.getContext('2d'),W=k.width,H=k.height;x.clearRect(0,0,W,H);if(!ks||!ks.length)return;
+let _ks=[];function draw(ks){_ks=ks||[];let x=k.getContext('2d'),W=k.width,H=k.height;x.clearRect(0,0,W,H);if(!ks||!ks.length)return;
  let a=ks.slice(-120),hi=Math.max(...a.map(v=>v[3])),lo=Math.min(...a.map(v=>v[4])),step=(W-70)/a.length;
  let Y=p=>H-30-(p-lo)/((hi-lo)||1)*(H-60);
  x.strokeStyle='#102a44';for(let i=0;i<5;i++){let y=30+i*(H-60)/4;x.beginPath();x.moveTo(50,y);x.lineTo(W-10,y);x.stroke();
@@ -603,6 +603,8 @@ function draw(ks){let x=k.getContext('2d'),W=k.width,H=k.height;x.clearRect(0,0,
  let vmax=Math.max(...a.map(v=>v[5]))||1;
  a.forEach((v,i)=>{let px=55+i*step,h=v[5]/vmax*70;vx.fillStyle=v[2]>=v[1]?'#ff386088':'#00e67688';vx.fillRect(px-step*0.32,85-h,step*0.64,h)});
  vx.fillStyle='#8fb8d8';vx.font='14px sans-serif';vx.fillText('成交量',55,14)}
+
+k.addEventListener('pointermove',e=>{if(!_ks.length)return;let r=k.getBoundingClientRect(),a=_ks.slice(-120),i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*1100-55)/((1100-70)/a.length))));let v=a[i];kTip.innerHTML=`${v[0]} 开${v[1]} 收<b class="${v[2]>=v[1]?'up':'down'}">${v[2]}</b> 高${v[3]} 低${v[4]} 量${(v[5]/10000).toFixed(0)}万手`;draw(_ks);let x=k.getContext('2d'),px=55+i*(1030/a.length);x.strokeStyle='#7ee7ff';x.setLineDash([5,5]);x.beginPath();x.moveTo(px,25);x.lineTo(px,300);x.stroke();x.setLineDash([])});
 const newsHtml=list=>{let h=list.map(n=>`<div class=newsitem onclick="window.open('${n.url||'#'}')"><small>${n.source} · ${n.time}</small><br>${n.title}</div>`).join('');return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
 let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.hidden)return;_loading=true;try{let d=await j('/api/board');
@@ -646,7 +648,7 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
   if(d.fund_curve&&d.fund_curve.length>1){let c=fundC,x=c.getContext('2d'),a=d.fund_curve,hi=Math.max(...a,0),lo=Math.min(...a,0);
    x.clearRect(0,0,700,200);x.strokeStyle='#00d9f5';x.lineWidth=2.5;x.beginPath();
    a.forEach((v,i)=>{let px=i/(a.length-1)*680+10,py=180-(v-lo)/((hi-lo)||1)*160;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
-   x.fillStyle='#7ee7ff';x.font='16px sans-serif';x.fillText('累计估算 '+a[a.length-1]+'亿',12,20)}
+   x.lineTo(690,190);x.lineTo(10,190);x.closePath();let g=x.createLinearGradient(0,0,0,200);g.addColorStop(0,'#00d9f555');g.addColorStop(1,'#00d9f500');x.fillStyle=g;x.fill();x.fillStyle='#7ee7ff';x.font='16px sans-serif';x.fillText('累计估算 '+a[a.length-1]+'亿',12,20)}
   mainInflow.innerHTML=`<span class="${cls(d.main_inflow_est)}">${sgn(d.main_inflow_est)}亿</span>`;
   emotionMini.innerHTML=`<p>情绪分 <b style="color:#00f5a0">${d.emotion.score}</b> · 方程融合 <b style="color:#00f5a0">${d.market_fusion}</b></p>`;
   treasury.innerHTML=assetHtml(d.treasury||[]);
@@ -781,7 +783,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-14-openbb", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-15-charts", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
