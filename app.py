@@ -1,18 +1,30 @@
 #!/usr/bin/env python3
 # JIHENG Quant public read-only terminal. No personal data, no write APIs.
-import os, json, urllib.request, urllib.parse, time, re
+import os, json, urllib.request, urllib.parse, time, re, threading
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
 
 CACHE = {}
+_CACHE_LOCK = threading.Lock()
+BOOT_TS = time.time()
+READY = {"ready": False, "warmed_at": None}
+UPSTREAM_TIMEOUT = 3
 def raw(url, ttl=5, enc="utf-8", ref="https://finance.sina.com.cn/"):
     now = time.time()
-    if url in CACHE and now - CACHE[url][0] < ttl:
-        return CACHE[url][1]
+    with _CACHE_LOCK:
+        hit = CACHE.get(url)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": ref})
-    data = urllib.request.urlopen(req, timeout=12).read().decode(enc, "ignore")
-    CACHE[url] = (now, data)
+    try:
+        data = urllib.request.urlopen(req, timeout=UPSTREAM_TIMEOUT).read().decode(enc, "ignore")
+    except Exception:
+        if hit:
+            return hit[1]  # stale-on-error: never hang the page on one upstream
+        raise
+    with _CACHE_LOCK:
+        CACHE[url] = (now, data)
     return data
 
 def jget(url, ttl=5, ref="https://finance.sina.com.cn/"):
@@ -621,6 +633,7 @@ def icon_png(size, maskable=False):
     return png
 
 class H(BaseHTTPRequestHandler):
+    timeout = 20
     def sendj(self, obj, code=200):
         b = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
@@ -643,7 +656,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-8-pwa", "pwa": True})
+                self.sendj({"ok": True, "version": "full-public-9-fastboot", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -665,15 +678,25 @@ class H(BaseHTTPRequestHandler):
                 eq = equations(quote["pct"], 0, quote["amount"], kl, quote)
                 self.sendj({"code": c, "source": src, "klines": kl[-250:], "eq": eq, **quote})
             elif u.path == "/api/board":
-                idx = sina_quote(["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"])
-                indices = [idx[k] for k in ["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"] if k in idx]
-                for it, s in zip(indices, ["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"]):
-                    try: it["spark"] = index_spark(s)
-                    except Exception: it["spark"] = []
+                def _indices():
+                    idx = sina_quote(["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"])
+                    _syms = ["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"]
+                    indices = [idx[k] for k in _syms if k in idx]
+                    def _spark(s):
+                        try: return index_spark(s)
+                        except Exception: return []
+                    with ThreadPoolExecutor(max_workers=6) as _ex:
+                        for it, sp in zip(indices, _ex.map(_spark, _syms)):
+                            it["spark"] = sp
+                    return indices
                 def safe(fn, default):
                     try: return fn()
                     except Exception: return default
-                with ThreadPoolExecutor(max_workers=6) as ex:
+                def _res(f, default, timeout=6):
+                    try: return f.result(timeout=timeout)
+                    except Exception: return default
+                with ThreadPoolExecutor(max_workers=12) as ex:
+                    f_idx = ex.submit(safe, _indices, [])
                     f_pool = ex.submit(safe, pool_and_limit, ([], []))
                     f_cn = ex.submit(safe, domestic_news, [])
                     f_en = ex.submit(safe, foreign_news, [])
@@ -681,8 +704,8 @@ class H(BaseHTTPRequestHandler):
                     f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
                     f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
                     f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), [])
-                    pool, limit = f_pool.result(); news_cn = f_cn.result(); news_en = f_en.result()
-                    theme_list = f_themes.result()
+                    indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 8); news_cn = _res(f_cn, []); news_en = _res(f_en, [])
+                    theme_list = _res(f_themes, [])
                     # equation fusion for pool (parallel klines, cached)
                     pool_quotes = {}
                     try: pool_quotes = sina_quote([sym(x["code"]) for x in pool])
@@ -697,7 +720,11 @@ class H(BaseHTTPRequestHandler):
                             it["eq"] = 50; it["factors"] = []; it["ind"] = {}
                         return it
                     with ThreadPoolExecutor(max_workers=20) as ex2:
-                        pool = list(ex2.map(enrich, pool))
+                        try:
+                            pool = list(ex2.map(enrich, pool, timeout=4))
+                        except Exception:
+                            for _it in pool:
+                                _it.setdefault("eq", 50); _it.setdefault("factors", []); _it.setdefault("ind", {})
                     pool.sort(key=lambda x: x.get("eq", 0), reverse=True)
                     for t in theme_list:
                         t["decay_r"] = clamp(50 + t["pct"] * 9 - max(0, t["leader_pct"] - 9) * 4)
@@ -708,10 +735,10 @@ class H(BaseHTTPRequestHandler):
                             vals = [x["factors"][i]["score"] for x in pool if x.get("factors")]
                             market_eq.append({"name": name, "score": round(sum(vals)/len(vals),1) if vals else 50})
                     market_fusion = round(sum(x["score"] for x in market_eq)/len(market_eq),1) if market_eq else 50
-                    cal = f_cal.result(); comm = f_comm.result(); crypto = f_crypto.result()
+                    cal = _res(f_cal, []); comm = _res(f_comm, []); crypto = _res(f_crypto, [])
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
                 main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
-                self.sendj({"treasury": f_treas.result(), "fund_curve": f_fund.result(), "watchlist": f_watch.result(), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
+                self.sendj({"treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
                             "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
@@ -726,7 +753,27 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 128
+
+def _warm():
+    # Runs AFTER the port is bound and serving; failures never block startup.
+    try:
+        icon_png(192); icon_png(512); icon_png(180)
+    except Exception:
+        pass
+    try:
+        sina_quote(["sh000001"])
+    except Exception:
+        pass
+    READY["ready"] = True
+    READY["warmed_at"] = bjfull()
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "3000"))
-    print("listening", port)
-    ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
+    server = Server(("0.0.0.0", port), H)  # bind first
+    print("listening", port, flush=True)
+    threading.Thread(target=_warm, daemon=True).start()  # then warm
+    server.serve_forever()
