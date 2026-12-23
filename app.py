@@ -434,11 +434,12 @@ def lhb_seats(name_map=None):
     try:
         codes = sorted({x["code"] for a in pick for x in a["stocks"] if x["name"] == x["code"]})
         if codes:
-            q = sina_quote([sym(c) for c in codes])
+            pfx = lambda c: ("bj" if c[:1] in "489" and not c.startswith("9") or c.startswith("920") else sym(c)[:2])
+            q = sina_quote([pfx(c) + c for c in codes])
             for a in pick:
                 for x in a["stocks"]:
-                    if x["name"] == x["code"] and q.get(sym(x["code"])):
-                        x["name"] = q[sym(x["code"])]["name"]
+                    if x["name"] == x["code"] and q.get(pfx(x["code"]) + x["code"]):
+                        x["name"] = q[pfx(x["code"]) + x["code"]]["name"]
     except Exception:
         pass
     return {"date": latest, "rows": pick}
