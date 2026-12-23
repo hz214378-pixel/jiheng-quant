@@ -106,7 +106,7 @@ def themes():
                          "leader_pct": round(float(p[9]), 2), "leader_price": float(p[10]),
                          "leader": p[12]})
     rows.sort(key=lambda x: x["pct"], reverse=True)
-    return rows[:6]
+    return rows[:14]
 
 def index_spark(symbol):
     d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=5&ma=no&datalen=60", 30)
@@ -247,6 +247,20 @@ def equations(pct, turnover, amount, kl, quote=None, theme_pct=0):
     return {"fusion": fusion, "factors": [{"name": n, "score": s} for n, s in zip(EQ_NAMES, f)],
             "indicators": ind}
 
+TREASURY = [("美债10年收益率", "^TNX", "%"), ("美债5年收益率", "^FVX", "%"), ("美债13周收益率", "^IRX", "%"), ("美债30年收益率", "^TYX", "%")]
+WATCH = ["sh600519","sz300750","sh601318","sz000858","sh600036","sz002594","sh688981","sz300059"]
+def fund_curve():
+    d = jget("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh000001&scale=5&ma=no&datalen=60", 30)
+    out=[]; cum=0
+    for x in d:
+        cum += float(x["volume"])*(float(x["close"])-float(x["open"]))
+        out.append(round(cum/1e8,2))
+    return out
+CHAIN = {"餐饮业":["上游 农产品/调味品","中游 餐饮门店","下游 外卖/团购平台"],
+"渔业":["上游 饲料/种苗","中游 水产养殖","下游 冷链/食品加工"]}
+def chain_for(name):
+    return CHAIN.get(name, ["上游 原材料/设备","中游 制造/服务","下游 渠道/终端消费"])
+
 HTML = r"""<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>玑衡 · JIHENG Quant 公开终端</title>
 <style>
@@ -295,6 +309,14 @@ td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:h
 footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 @media(max-width:900px){.card,.third{grid-column:span 12}.strip{grid-template-columns:repeat(3,1fr)}h1{font-size:20px}nav{top:52px}}
 @media(max-width:520px){.strip{grid-template-columns:repeat(2,1fr)}.grid{padding:10px}table{font-size:13px}.eqrow span{width:92px}}
+.cockpit{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.panel{background:#020a14;border:1px solid #17507e;border-radius:14px;padding:12px;min-height:180px;overflow:hidden}
+.panel h3{margin:0 0 10px;font-size:15px;color:#7ee7ff}
+.panel.w2{grid-column:span 2}.heat{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.heat div{border-radius:8px;padding:8px;font-size:13px;cursor:pointer}
+.chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
+@media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1}}
 </style>
 <header><h1>玑衡 · JIHENG QUANT</h1><span class=live><i></i> 实时终端</span><span id=clock></span><span id=status>数据加载中…</span></header>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
@@ -309,6 +331,19 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <h2 style="margin-top:16px">市场情绪</h2><div id=emotion>加载中…</div>
 <h2 style="margin-top:16px">主要指数 · 当日走势</h2><div id=indices class=idx>加载中…</div></section>
 
+<section class="card wide" data-sec="市场概览"><h2>🖥 桌面驾驶舱 <small>多面板同屏 · 手机自动单列</small></h2>
+<div class=cockpit>
+<div class="panel w2"><h3>上证指数分时</h3><canvas id=idxBig width=700 height=220 style="height:180px"></canvas><div id=idxBigTxt></div></div>
+<div class=panel><h3>板块热点</h3><div class=heat id=heat>加载中…</div></div>
+<div class=panel><h3>7×24 快讯</h3><div id=flash style="font-size:13px;line-height:1.6">加载中…</div></div>
+<div class="panel w2"><h3>资金流向曲线 <small>上证5分钟量价估算(亿)</small></h3><canvas id=fundC width=700 height=200 style="height:160px"></canvas></div>
+<div class=panel><h3>主力净流入估算</h3><div id=mainInflow style="font-size:34px">—</div><small>选股池成交额方向估算，非官方主力数据</small><div id=emotionMini></div></div>
+<div class=panel><h3>美债收益率</h3><div id=treasury>加载中…</div></div>
+<div class=panel><h3>个股榜 · 方程TOP</h3><div id=stockRank>加载中…</div></div>
+<div class=panel><h3>大宗商品</h3><div id=commMini>加载中…</div></div>
+<div class=panel><h3>自选观察 <small>公开默认池</small></h3><div id=watch>加载中…</div></div>
+<div class="panel w2"><h3>产业链上下游 <small id=chainName></small></h3><div class=chain id=chain>加载中…</div></div>
+</div></section>
 <section class="card wide" data-sec="行情K线"><h2>行情K线 · 个股终端 <small>MA5/10/20/60 · MACD · RSI · KDJ · 筹码成本</small></h2>
 <div class=searchrow><input id=q placeholder="输入股票名称/拼音/代码，如 杭钢股份 / 600126"><button onclick=doSearch()>搜索</button></div>
 <div id=suggest></div><div id=quote>加载中…</div>
@@ -405,6 +440,29 @@ async function loadAll(){try{let d=await j('/api/board');
  newsCn.innerHTML=newsHtml(d.news_cn);newsEn.innerHTML=newsHtml(d.news_en);
  cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.slice(0,18).map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
+ // cockpit render
+ try{
+  let sh=d.indices[0];
+  if(sh&&sh.spark&&sh.spark.length>1){let c=idxBig,x=c.getContext('2d'),a=sh.spark,hi=Math.max(...a),lo=Math.min(...a);
+   x.clearRect(0,0,700,220);x.strokeStyle=sh.pct>=0?'#ff3860':'#00e676';x.lineWidth=2.5;x.beginPath();
+   a.forEach((v,i)=>{let px=i/(a.length-1)*680+10,py=200-(v-lo)/((hi-lo)||1)*180;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+   idxBigTxt.innerHTML=`<b class="${cls(sh.pct)}" style="font-size:26px">${sh.price} ${sgn(sh.pct)}%</b> <small>${sh.date} ${sh.time}</small>`}
+  heat.innerHTML=(d.themes||[]).slice(0,8).map(t=>`<div onclick="loadStock('${t.leader_code}')" style="background:${t.pct>=0?'#ff386033':'#00e67622'};border:1px solid ${t.pct>=0?'#ff3860':'#00e676'}">${t.name}<br><b class="${cls(t.pct)}">${sgn(t.pct)}%</b></div>`).join('');
+  flash.innerHTML=(d.news_cn||[]).slice(0,7).map(n=>`<div style="padding:5px 0;border-bottom:1px solid #102a44;cursor:pointer" onclick="window.open('${n.url||'#'}')"><small>${n.time}</small> ${n.title}</div>`).join('');
+  if(d.fund_curve&&d.fund_curve.length>1){let c=fundC,x=c.getContext('2d'),a=d.fund_curve,hi=Math.max(...a,0),lo=Math.min(...a,0);
+   x.clearRect(0,0,700,200);x.strokeStyle='#00d9f5';x.lineWidth=2.5;x.beginPath();
+   a.forEach((v,i)=>{let px=i/(a.length-1)*680+10,py=180-(v-lo)/((hi-lo)||1)*160;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+   x.fillStyle='#7ee7ff';x.font='16px sans-serif';x.fillText('累计估算 '+a[a.length-1]+'亿',12,20)}
+  mainInflow.innerHTML=`<span class="${cls(d.main_inflow_est)}">${sgn(d.main_inflow_est)}亿</span>`;
+  emotionMini.innerHTML=`<p>情绪分 <b style="color:#00f5a0">${d.emotion.score}</b> · 方程融合 <b style="color:#00f5a0">${d.market_fusion}</b></p>`;
+  treasury.innerHTML=assetHtml(d.treasury||[]);
+  stockRank.innerHTML=d.pool.slice(0,7).map((s2,i)=>`<div style="padding:5px 0;border-bottom:1px solid #102a44;cursor:pointer" onclick="loadStock('${s2.code}')">${i+1}. ${s2.name} <span class=eqbadge>${s2.eq}</span> <span class=up>${sgn(s2.pct)}%</span></div>`).join('');
+  commMini.innerHTML=assetHtml((d.commodities||[]).slice(0,4));
+  watch.innerHTML=(d.watchlist||[]).map(w=>`<div style="padding:5px 0;border-bottom:1px solid #102a44">${w.name} <b class="${cls(w.pct)}">${w.price} ${sgn(w.pct)}%</b></div>`).join('');
+  chainName.textContent=d.themes[0]?('· '+d.themes[0].name):'';
+  chain.innerHTML=(d.chain||[]).map((c2,i)=>`<span>${c2}</span>${i<2?'<b style="color:#00f5a0">→</b>':''}`).join('');
+ }catch(e){}
+
  }catch(e){status.textContent='数据加载失败，自动重试中';setTimeout(loadAll,5000)}}
 loadStock();loadAll();setInterval(loadAll,15000);setInterval(()=>loadStock(),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadAll();loadStock()}});
@@ -428,7 +486,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-5-pro"})
+                self.sendj({"ok": True, "version": "full-public-6-cockpit"})
             elif u.path == "/api/search":
                 self.sendj({"results": search_stocks(q.get("q", [""])[0])})
             elif u.path == "/api/stock":
@@ -458,7 +516,7 @@ class H(BaseHTTPRequestHandler):
                     f_cal = ex.submit(safe, calendar, [])
                     f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
                     f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
-                    f_themes = ex.submit(safe, themes, [])
+                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), [])
                     pool, limit = f_pool.result(); news_cn = f_cn.result(); news_en = f_en.result()
                     theme_list = f_themes.result()
                     # equation fusion for pool (parallel klines, cached)
@@ -488,7 +546,8 @@ class H(BaseHTTPRequestHandler):
                     market_fusion = round(sum(x["score"] for x in market_eq)/len(market_eq),1) if market_eq else 50
                     cal = f_cal.result(); comm = f_comm.result(); crypto = f_crypto.result()
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
-                self.sendj({"indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
+                main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
+                self.sendj({"treasury": f_treas.result(), "fund_curve": f_fund.result(), "watchlist": f_watch.result(), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
                             "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
