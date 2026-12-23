@@ -109,41 +109,53 @@ def rank(asc=0, num=80, sort="changepercent"):
 def rank_node(node, num=100):
     return jget(f"https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num={num}&sort=changepercent&asc=0&node={node}&symbol=&_s_r_a=page", 3)
 def _pool_and_limit_compute():
-    # 选股池铁律：只要创业板300/301，不要主板/科创688/北交所，不要权重老登大盘蓝筹（市值>800亿剔除）
+    # 选股池铁律：创业板300/301 + 主板强势股(600/601/603/605/000/001/002/003)，不要科创688/北交所，不要权重老登大盘蓝筹（市值>800亿剔除）
     def _item(s):
         return {"code": s["code"], "name": s["name"], "pct": round(float(s.get("changepercent") or 0), 2),
                 "price": float(s["trade"] or 0), "amount": float(s.get("amount") or 0),
                 "ticktime": s.get("ticktime",""), "data_date": bjdate(), "turnover": float(s.get("turnoverratio") or 0),
                 "per": float(s.get("per") or 0), "pb": float(s.get("pb") or 0),
                 "mktcap": float(s.get("mktcap") or 0), "volume": float(s.get("volume") or 0)}
-    limit = []
-    for s in rank(0, 100):
-        pct = float(s.get("changepercent") or 0)
-        if 9.8 <= pct <= 30 and "ST" not in s["name"]:
-            limit.append(_item(s))
-    pool = []
-    cyb = []
-    for _try in range(2):
-        try:
-            cyb = rank_node("cyb", 120)
-            if cyb: break
-        except Exception:
-            cyb = []
-    cands = []
-    for s in cyb:
-        code = str(s.get("code", ""))
-        if not (code.startswith("300") or code.startswith("301")):
-            continue
-        if "ST" in s["name"] or s["name"][:1] in ("N", "C"):
-            continue
-        mktcap_wan = float(s.get("mktcap") or 0)  # 万元
-        if mktcap_wan > 8000000:  # >800亿权重蓝筹剔除
-            continue
-        cands.append(_item(s))
-    pool = [x for x in cands if x["pct"] > 3 and x["amount"] > 2e8][:20]
-    if len(pool) < 12:
+    def _fetch(node):
+        for _try in range(2):
+            try:
+                rows = rank_node(node, 150)
+                if rows: return rows
+            except Exception:
+                pass
+        return []
+    with ThreadPoolExecutor(max_workers=4) as _ex:
+        _f = {n: _ex.submit(_fetch, n) for n in ("cyb", "sh_a", "sz_a", "hs_a")}
+        _rows = {n: _f[n].result() for n in _f}
+    MAIN = ("600", "601", "603", "605", "000", "001", "002", "003")
+    def _cands(rows, kind):
+        out, seen = [], set()
+        for s in rows:
+            code = str(s.get("code", ""))
+            if code in seen: continue
+            if kind == "创业板":
+                if not code.startswith(("300", "301")): continue
+            else:
+                if not code.startswith(MAIN): continue  # 科创688/北交所/创业板不进主板类
+            if "ST" in s["name"] or s["name"][:1] in ("N", "C"): continue
+            if float(s.get("mktcap") or 0) > 8000000: continue  # >800亿权重老登剔除
+            seen.add(code)
+            it = _item(s); it["board"] = kind; out.append(it)
+        return out
+    limit = [_item(x) for x in _rows["hs_a"] if 9.8 <= float(x.get("changepercent") or 0) <= 30 and "ST" not in x["name"]]
+    cyb_c = _cands(_rows["cyb"], "创业板")
+    main_c = _cands(_rows["sh_a"] + _rows["sz_a"], "主板")
+    def _pick(cands, n):
+        strong = [x for x in cands if x["pct"] > 3 and x["amount"] > 2e8]
+        if len(strong) < n:
+            seen = {x["code"] for x in strong}
+            strong += [x for x in cands if x["code"] not in seen and x["pct"] > 1.5 and x["amount"] > 1e8]
+        return strong[:n]
+    pool = _pick(cyb_c, 10) + _pick(main_c, 10)  # 两类各10，保证都有
+    if len(pool) < 20:
         seen = {x["code"] for x in pool}
-        pool += [x for x in cands if x["code"] not in seen and x["pct"] > 1.5 and x["amount"] > 1e8][:12-len(pool)]
+        rest = [x for x in _pick(cyb_c, 20) + _pick(main_c, 20) if x["code"] not in seen]
+        pool += rest[:20 - len(pool)]
     return pool, limit[:30]
 
 def _themes_compute():
@@ -869,9 +881,10 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1!important}}
-.ticker{overflow:hidden;white-space:nowrap;padding:12px 2px;margin-bottom:14px;border-bottom:1px solid #17507e66;font-size:14px}.ticker-in{display:inline-block;animation:tickmove 30s linear infinite}.ticker:active .ticker-in{animation-play-state:paused}@keyframes tickmove{from{transform:translateX(0)}to{transform:translateX(-50%)}}.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
+.topticker{display:flex;align-items:center;gap:10px;padding:9px 14px;margin:0;border-bottom:1px solid #17507e66;background:#04101f99;cursor:pointer;font-size:13.5px}.topticker .ticklabel{flex:none;color:#ff3860;font-weight:800;letter-spacing:.05em}.topticker .ticker-mask{flex:1;min-width:0;overflow:hidden;white-space:nowrap}.topticker .ticker-in{animation-duration:70s}.topticker:active .ticker-in{animation-play-state:paused}.ticker{overflow:hidden;white-space:nowrap;padding:12px 2px;margin-bottom:14px;border-bottom:1px solid #17507e66;font-size:14px}.ticker-in{display:inline-block;animation:tickmove 30s linear infinite}.ticker:active .ticker-in{animation-play-state:paused}@keyframes tickmove{from{transform:translateX(0)}to{transform:translateX(-50%)}}.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
+<div id=newsTicker class=topticker onclick="showSecByName('重要新闻')" title="点击看重要新闻"><span class=ticklabel>⚡快讯</span><div class=ticker-mask><div id=newsTickerIn class=ticker-in>重要快讯加载中…</div></div><span style="flex:none;color:#7d9db8">›</span></div>
 <div id=installTip></div>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
@@ -907,7 +920,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <div><h2 style="font-size:16px">🧮 个股方程式融合</h2><div id=stockEq></div></div>
 <div><h2 style="font-size:16px">五档盘口</h2><div id=book></div></div></div></section>
 
-<section class="card wide" data-sec="选股池"><h2>选股池 · 创业板300/301专池 <small>只要创业板，不要主板/科创/北交/权重蓝筹（市值≤800亿）· 方程式融合分排序</small></h2>
+<section class="card wide" data-sec="选股池"><h2>选股池 · 创业板+主板强势 <small>创业板300/301与主板强势股各半 · 不要科创688/北交/权重老登（市值≤800亿）· 方程式融合分排序</small></h2>
 <div style="overflow-x:auto"><table id=poolTable><tr><td>加载中…</td></tr></table></div>
 <small>融合分由10模型因子加权，排名反映当前强度，不是买入信号。</small></section>
 
@@ -957,7 +970,7 @@ async function doSearch(){let v=q.value.trim();if(!v)return;
  if(/^\d{6}$/.test(v)){loadStock(v);return}
  suggest.innerHTML='搜索中…';
  try{let d=await j('/api/search?q='+encodeURIComponent(v));
-  suggest.innerHTML=d.results.length?d.results.map(s=>`<div onclick="loadStock('${s.code}')">${s.name} <small>${s.code}</small></div>`).join(''):'没搜到，换个名称或输6位代码';
+  suggest.innerHTML=d.results.length?d.results.map(s=>`<div onclick="loadStock('${s.code}')">${s.name} <small>${s.code} · ${s.board||''}</small></div>`).join(''):'没搜到，换个名称或输6位代码';
  }catch(e){suggest.innerHTML='搜索失败，请重试'}}
 q.addEventListener('keydown',e=>{if(e.key=='Enter')doSearch()});
 async function loadStock(code){if(code){curCode=code;showSecByName('行情K线·个股')}suggest.innerHTML='';
@@ -1041,8 +1054,14 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
  indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:24px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=320 height=48></canvas><small>${i.date||''} ${i.time||''} · 成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('');
  d.indices.forEach((it,n)=>{let c=document.getElementById('sp'+n);if(!c||!it.spark||it.spark.length<2)return;let x=c.getContext('2d'),a=it.spark,hi=Math.max(...a),lo=Math.min(...a);x.strokeStyle=it.pct>=0?'#ff3860':'#00e676';x.lineWidth=2;x.beginPath();a.forEach((v,i)=>{let px=i/(a.length-1)*314+3,py=43-(v-lo)/((hi-lo)||1)*38;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
-  +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
+  +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code} · ${s.board||''}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
+ try{let _top=[...(d.news_cn||[]),...(d.news_en||[])].filter(n=>(n.level||1)>=2).slice(0,12);
+  if(_top.length<4)_top=[...(d.news_cn||[]).slice(0,6),...(d.news_en||[]).slice(0,4)];
+  let _th=_top.map(n=>n.title).join('|');
+  if(_th&&_th!=window._tickHash){window._tickHash=_th;
+   let _seg=_top.map(n=>`<span class="grade g${n.level||1}">${esc(n.grade||'')}</span> <b>${esc(n.title)}</b> <small style="color:#7d9db8">${esc(n.source||'')} ${esc((n.time||'').slice(5,16))}</small>`).join('　　｜　　')+'　　｜　　';
+   newsTickerIn.innerHTML=_seg+_seg;}}catch(e){}
  let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
  cal.innerHTML='<table><tr><th>事件</th><th>公布时间(北京)</th><th>重要</th><th>公布/预期/前值</th></tr>'+[...d.calendar].slice(-24).reverse().map(e=>`<tr><td>${e.country} ${esc(e.title)}</td><td>${e.bj_date||e.date} ${e.bj_time||e.time}</td><td>${e.impact}</td><td>${e.actual?'<b style="color:#00f5a0">'+esc(e.actual)+'</b>':'待公布'} / ${esc(e.forecast||'—')} / ${esc(e.previous||'—')}</td></tr>`).join('')+'</table><small>含本周历史记录，公布值留档可查</small>';
  try{let _nowBj=new Date(Date.now()+8*3600e3);
@@ -1176,7 +1195,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v38-board-cache';
+const CACHE='jiheng-shell-v40-top-news-ticker';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1254,7 +1273,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-38-board-cache", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-40-top-news-ticker", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -1327,7 +1346,11 @@ class H(BaseHTTPRequestHandler):
                         f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
                         f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
                         f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {}); f_ck = ex.submit(safe, cockpit_bundle, {}); f_mf = ex.submit(safe, money_flow_bundle, {}); f_rk = ex.submit(safe, risk_bundle, {}); f_ipo = ex.submit(safe, ipo_bundle, {}); f_night = ex.submit(safe, night_bundle, {})
-                        indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 8); news_cn = _res(f_cn, []); news_en = _res(f_en, [])
+                        indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 15)
+                        if not pool:
+                            try: pool, limit = pool_and_limit()
+                            except Exception: pass
+                        news_cn = _res(f_cn, []); news_en = _res(f_en, [])
                         theme_list = _res(f_themes, [])
                         # equation fusion for pool (parallel klines, cached)
                         pool_quotes = {}
