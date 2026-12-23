@@ -514,7 +514,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1}}
-.news2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.newscol{min-width:0;background:#020a14;border:1px solid #123a5c;border-radius:14px;padding:10px}.newscol h3{margin:0 0 8px;color:#7ee7ff;font-size:15px}.news2 .scrollbox{height:420px}.news2 .newsitem{font-size:13px;overflow-wrap:anywhere}@media(max-width:640px){.news2{gap:6px}.newscol{padding:7px}.newscol h3{font-size:13px}.news2 .newsitem{font-size:12px;line-height:1.45}}
+.news2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.newscol{min-width:0;background:#020a14;border:1px solid #123a5c;border-radius:14px;padding:10px}.newscol h3{margin:0 0 8px;color:#7ee7ff;font-size:15px}.news2 .scrollbox{height:420px}.news2 .newsitem{font-size:13px;overflow-wrap:anywhere}#newsCn .newsitem,#newsEn .newsitem{font-size:12px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news2{gap:6px}.newscol{padding:7px}.newscol h3{font-size:13px}.news2 .newsitem{font-size:12px;line-height:1.45}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
 <div id=installTip></div>
@@ -559,7 +559,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class=card data-sec="题材涨停"><h2>题材涨停 · 涨停强势股</h2><div id=limitup>加载中…</div></section>
 <section class=card data-sec="题材涨停"><h2>行业题材全景 <small>热度衰减R · 联动传染</small></h2><div id=themeAll>加载中…</div></section>
 
-<section class="card wide" data-sec="重要新闻"><h2>重要新闻 · 国内国外并排</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%"><div style="min-width:0;background:#1a0505;border:2px solid #ff3860;border-radius:14px;padding:8px"><h3 style="margin:0 0 8px;color:#fff;background:#c4002e;border-radius:8px;padding:6px;text-align:center;font-size:16px">🇨🇳 国内（左）</h3><small id=newsCnTime></small><div class=scrollbox style="height:460px"><div class=scrollin id=newsCn>加载中…</div></div></div><div style="min-width:0;background:#020a1a;border:2px solid #00b7ff;border-radius:14px;padding:8px"><h3 style="margin:0 0 8px;color:#fff;background:#0057c4;border-radius:8px;padding:6px;text-align:center;font-size:16px">🌍 国外（右）</h3><small id=newsEnTime></small><div class=scrollbox style="height:460px"><div class=scrollin id=newsEn style="animation-duration:80s">加载中…</div></div></div></div></section>
+<section class="card wide" data-sec="重要新闻"><h2>重要新闻 · 国内国外并排</h2><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;width:100%;align-items:start"><div style="min-width:0;background:#1a0505;border:2px solid #ff3860;border-radius:14px;padding:8px"><h3 style="margin:0 0 8px;color:#fff;background:#c4002e;border-radius:8px;padding:6px;text-align:center;font-size:16px">国内新闻</h3><small id=newsCnTime></small><div class=scrollbox style="height:460px"><div class=scrollin id=newsCn>加载中…</div></div></div><div style="min-width:0;background:#020a1a;border:2px solid #00b7ff;border-radius:14px;padding:8px"><h3 style="margin:0 0 8px;color:#fff;background:#0057c4;border-radius:8px;padding:6px;text-align:center;font-size:16px">国外新闻</h3><small id=newsEnTime></small><div class=scrollbox style="height:460px"><div class=scrollin id=newsEn style="animation-duration:80s">加载中…</div></div></div></div></section>
 
 <section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
 <section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
@@ -733,7 +733,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v18-news2col';
+const CACHE='jiheng-shell-v19-news-lr';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -811,7 +811,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-18-news2col-visible", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-19-news-lr", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
