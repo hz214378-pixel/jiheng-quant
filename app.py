@@ -305,14 +305,26 @@ CHAIN = {"餐饮业":["上游 农产品/调味品","中游 餐饮门店","下游
 def chain_for(name):
     return CHAIN.get(name, ["上游 原材料/设备","中游 制造/服务","下游 渠道/终端消费"])
 
-HTML = r"""<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+HTML = r"""<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>玑衡 · JIHENG Quant 公开终端</title>
+<meta name=description content="玑衡量化公开终端：A股市场概览、题材、选股池、K线、新闻、大宗与虚拟资产实时看盘">
+<meta name=theme-color content="#01040a">
+<link rel=manifest href="/manifest.webmanifest">
+<link rel=icon type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel=apple-touch-icon sizes="180x180" href="/apple-touch-icon.png">
+<meta name=mobile-web-app-capable content=yes>
+<meta name=apple-mobile-web-app-capable content=yes>
+<meta name=apple-mobile-web-app-status-bar-style content=black-translucent>
+<meta name=apple-mobile-web-app-title content="玑衡量化">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#01040a;color:#e8f4ff;font-family:"Yuanti SC","PingFang SC","Microsoft YaHei",sans-serif;background-image:radial-gradient(900px 500px at 20% -10%,#00f5a022,transparent),radial-gradient(900px 500px at 90% 0,#0077ff22,transparent)}
 header{padding:14px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:#01040add;backdrop-filter:blur(8px);z-index:9;border-bottom:1px solid #00d9f533}
 h1{font-size:26px;margin:0;background:linear-gradient(90deg,#00f5a0,#00d9f5,#ff3860);-webkit-background-clip:text;color:transparent;letter-spacing:1px}
 .live{color:#00f5a0;font-size:13px}.live i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0;box-shadow:0 0 10px #00f5a0;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.3}}
+#installBtn{display:none;background:linear-gradient(90deg,#00b37a,#0077ff);color:#fff;border:0;border-radius:999px;padding:9px 18px;font-size:15px;cursor:pointer;font-weight:700}
+#installTip{display:none;background:#06281c;color:#a7f3d0;padding:10px 20px;font-size:14px;line-height:1.6}
+#installTip button{float:right;padding:4px 14px}
 .warn{background:#2a1d05;color:#ffd166;padding:7px 20px;font-size:13px}
 nav{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;position:sticky;top:57px;background:#01040acc;z-index:8}
 button,input{background:#0a1c33;color:#fff;border:1px solid #00d9f5;border-radius:999px;padding:9px 16px;font-size:15px}
@@ -362,7 +374,8 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1}}
 </style>
-<header><h1>玑衡 · JIHENG QUANT</h1><span class=live><i></i> 实时终端</span><span id=clock></span><span id=status>数据加载中…</span></header>
+<header><h1>玑衡 · JIHENG QUANT</h1><span class=live><i></i> 实时终端</span><span id=clock></span><span id=status>数据加载中…</span><button id=installBtn>📲 安装APP</button></header>
+<div id=installTip></div>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
 <main class=grid>
@@ -511,8 +524,101 @@ let _loading=false;async function loadAll(){if(_loading)return;_loading=true;try
 loadStock();loadAll();setInterval(loadAll,15000);setInterval(()=>loadStock(),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadAll();loadStock()}});
 window.addEventListener('focus',()=>{loadAll();loadStock()});
+
+// PWA install
+let deferredPrompt=null;
+const installBtn=document.getElementById('installBtn'),installTip=document.getElementById('installTip');
+const isStandalone=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone;
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+function showTip(html){installTip.innerHTML=html+' <button onclick="installTip.style.display=\'none\';try{localStorage.setItem(\'jiheng-install-dismiss\',Date.now())}catch(e){}">知道了</button>';installTip.style.display='block'}
+if(!isStandalone){
+  let dismissed=0;try{dismissed=+localStorage.getItem('jiheng-install-dismiss')||0}catch(e){}
+  if(isIOS&&Date.now()-dismissed>7*864e5){installBtn.style.display='inline-block';
+    installBtn.onclick=()=>showTip('📲 iPhone/iPad 安装：点 Safari 底部「分享」按钮 →「添加到主屏幕」→「添加」，桌面就会出现「玑衡量化」APP图标。');}
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;installBtn.style.display='inline-block'});
+  installBtn.addEventListener('click',async()=>{if(!deferredPrompt)return;
+    deferredPrompt.prompt();const r=await deferredPrompt.userChoice;
+    if(r.outcome==='accepted'){installBtn.style.display='none';showTip('✅ 已安装到桌面/主屏幕，下次点「玑衡量化」图标直接打开。')}
+    deferredPrompt=null});
+  window.addEventListener('appinstalled',()=>{installBtn.style.display='none';showTip('✅ 安装完成，点桌面「玑衡量化」图标即可打开。')});
+}
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}
 </script></html>
 """
+
+
+# ---- PWA (APP版): manifest / 图标 / service worker ----
+import struct, zlib
+MANIFEST = {
+    "name": "玑衡量化 · JIHENG Quant", "short_name": "玑衡量化",
+    "description": "A股市场概览、题材、选股池、K线、新闻、大宗与虚拟资产实时看盘",
+    "id": "/", "start_url": "/", "scope": "/", "display": "standalone",
+    "orientation": "any", "background_color": "#01040a", "theme_color": "#01040a",
+    "lang": "zh-CN", "categories": ["finance", "productivity"],
+    "icons": [
+        {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+        {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    ],
+    "shortcuts": [
+        {"name": "选股池", "url": "/#pool", "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
+        {"name": "行情K线", "url": "/#kline", "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
+    ],
+}
+SW_JS = """
+const CACHE='jiheng-shell-v8';
+const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+self.addEventListener('fetch',e=>{
+  const u=new URL(e.request.url);
+  if(e.request.method!=='GET')return;
+  if(u.pathname.startsWith('/api/')||u.pathname==='/health'){e.respondWith(fetch(e.request));return}
+  if(e.request.mode==='navigate'){
+    e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put('/',c));return r})
+      .catch(()=>caches.match('/')));return}
+  e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));
+});
+"""
+_icon_cache = {}
+def icon_png(size, maskable=False):
+    key = (size, maskable)
+    if key in _icon_cache:
+        return _icon_cache[key]
+    # 深蓝黑底 + 三根霓虹K线(绿/青/红) + 上升箭头, 纯标准库生成PNG
+    pad = size * 0.18 if maskable else size * 0.08
+    bars = [(0.24, 0.52, 0.78, (0, 245, 160)), (0.46, 0.40, 0.72, (0, 217, 245)), (0.68, 0.24, 0.66, (255, 56, 96))]
+    rows = []
+    for y in range(size):
+        row = bytearray()
+        for x in range(size):
+            r, g, b = 1, 10, 26
+            # 径向光晕
+            d = ((x - size/2)**2 + (y - size/2)**2) ** 0.5 / size
+            glow = max(0, 1 - d * 1.6)
+            g += int(28 * glow); b += int(38 * glow)
+            fx, fy = (x - pad) / (size - 2*pad), (y - pad) / (size - 2*pad)
+            for bx, top, bot, col in bars:
+                if abs(fx - bx) < 0.055 and top < fy < bot:
+                    r, g, b = col
+                if abs(fx - bx) < 0.008 and top - 0.08 < fy < bot + 0.08:
+                    r, g, b = col
+            # 上升箭头线
+            if 0.14 < fx < 0.86:
+                ay = 0.78 - (fx - 0.14) * 0.72
+                if abs(fy - ay) < 0.016:
+                    r, g, b = 255, 209, 102
+            row += bytes((r, g, b))
+        rows.append(b"\x00" + bytes(row))
+    def chunk(tag, data):
+        c = struct.pack(">I", len(data)) + tag + data
+        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(b"".join(rows), 6))
+           + chunk(b"IEND", b""))
+    _icon_cache[key] = png
+    return png
 
 class H(BaseHTTPRequestHandler):
     def sendj(self, obj, code=200):
@@ -520,6 +626,13 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json;charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        self.end_headers(); self.wfile.write(b)
+
+    def sendb(self, b, ctype, cache="public,max-age=86400"):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", cache)
+        self.send_header("Content-Length", str(len(b)))
         self.end_headers(); self.wfile.write(b)
 
     def do_GET(self):
@@ -530,7 +643,14 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-7-fresh"})
+                self.sendj({"ok": True, "version": "full-public-8-pwa", "pwa": True})
+            elif u.path == "/manifest.webmanifest":
+                self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
+            elif u.path == "/sw.js":
+                self.sendb(SW_JS.encode(), "application/javascript;charset=utf-8", "no-cache")
+            elif u.path in ("/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/favicon.ico"):
+                size = {"192": 192, "512": 512}.get(re.search(r"(\d+)", u.path).group(1), 180) if re.search(r"\d+", u.path) else 180
+                self.sendb(icon_png(size, "maskable" in u.path), "image/png")
             elif u.path == "/api/search":
                 self.sendj({"results": search_stocks(q.get("q", [""])[0])})
             elif u.path == "/api/stock":
