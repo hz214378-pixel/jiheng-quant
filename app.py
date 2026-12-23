@@ -95,6 +95,23 @@ def pool_and_limit():
             pool.append(item)
     return pool, limit[:30]
 
+def themes():
+    txt = raw("https://money.finance.sina.com.cn/q/view/newFLJK.php?param=industry", 30, "gbk")
+    rows = []
+    for v in re.findall(r':"([^"]+)"', txt):
+        p = v.split(",")
+        if len(p) >= 13:
+            rows.append({"name": p[1], "count": int(float(p[2])), "pct": round(float(p[5]), 2),
+                         "amount": float(p[7]), "leader_code": p[8][-6:],
+                         "leader_pct": round(float(p[9]), 2), "leader_price": float(p[10]),
+                         "leader": p[12]})
+    rows.sort(key=lambda x: x["pct"], reverse=True)
+    return rows[:6]
+
+def index_spark(symbol):
+    d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=5&ma=no&datalen=60", 120)
+    return [float(x["close"]) for x in d]
+
 def domestic_news():
     d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=30&page=1", 45)
     out = []
@@ -181,12 +198,29 @@ td:first-child,th:first-child{text-align:left}
 #suggest div{padding:10px;border-bottom:1px solid #123;cursor:pointer}
 .searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0}
 small{color:#8fb8d8}.hide{display:none}
+.hero{grid-column:1/-1;background:linear-gradient(160deg,#04140f,#071426 55%,#0a1030);border:1px solid #00f5a055}
+.hero h2{font-size:24px;color:#00f5a0}.sub{color:#9fd8ff;margin:-6px 0 14px}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.strip div{background:#020a14;border:1px solid #14532d;border-radius:14px;padding:10px;text-align:center}
+.strip b{font-size:24px;color:#00f5a0;display:block}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.theme{background:#020a14;border:1px solid #0e7490;border-radius:16px;padding:14px;cursor:pointer}
+.theme .rank{color:#ffd166;font-weight:700}.theme h3{margin:6px 0;font-size:20px;color:#e8f4ff}
+.bar{height:10px;background:#122;border-radius:99px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#00f5a0,#00d9f5,#ff3860)}
+.spark{width:100%;height:44px}
+@media(max-width:640px){.grid{grid-template-columns:1fr;padding:10px}.strip{grid-template-columns:repeat(2,1fr)}h1{font-size:19px}}
 </style>
 <header><h1>玑衡 · 量化终端</h1><span id=clock></span><span id=status>数据加载中…</span></header>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
 <main id=main class=grid>
-<section class=card data-sec="大盘总览"><h2>大盘总览</h2><div id=indices class=idx>加载中…</div><p id=emotion></p></section>
+<section class="card hero" data-sec="市场概览"><h2>市场概览</h2><p class=sub>先看今日题材，再结合盘中情绪与主要指数确认市场状态</p>
+<div class=strip id=strip><div>加载中…</div></div>
+<h2 style="font-size:19px">🔥 今日题材 TOP · 核心股</h2><div class=themes id=themes>加载中…</div>
+<small>按行业平均涨幅排序，核心股为该行业领涨股；排名反映当前强度，不是买入信号。</small>
+<h2 style="font-size:19px;margin-top:18px">市场情绪</h2><div id=emotion>加载中…</div>
+<h2 style="font-size:19px;margin-top:18px">主要指数 · 当日走势</h2><div id=indices class=idx>加载中…</div></section>
 <section class=card data-sec="行情K线"><h2>行情K线 · 个股搜索</h2>
 <div class=searchrow><input id=q placeholder="输入股票名称或代码，如 杭钢股份 / 600126"><button onclick=doSearch()>搜索</button></div>
 <div id=suggest></div><div id=quote>加载中…</div><canvas id=k width=700 height=280></canvas><div id=book></div></section>
@@ -199,7 +233,7 @@ small{color:#8fb8d8}.hide{display:none}
 <section class=card data-sec="虚拟资产"><h2>虚拟资产</h2><div id=crypto>加载中…</div><small>虚拟资产波动大，风险自担。</small></section>
 </main>
 <script>
-const secs=['全部','大盘总览','行情K线','选股池','题材涨停','重要新闻','财经日历','大宗商品','虚拟资产'];
+const secs=['全部','市场概览','行情K线','选股池','题材涨停','重要新闻','财经日历','大宗商品','虚拟资产'];
 nav.innerHTML=secs.map((s,i)=>`<button class="${i==0?'on':''}" onclick="showSec('${s}',this)">${s}</button>`).join('');
 function showSec(s,btn){document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'));btn.classList.add('on');
  document.querySelectorAll('[data-sec]').forEach(el=>el.classList.toggle('hide',s!='全部'&&el.dataset.sec!=s))}
@@ -233,8 +267,11 @@ function draw(ks){let x=k.getContext('2d');x.clearRect(0,0,700,280);if(!ks||!ks.
 const newsHtml=list=>{let h=list.map(n=>`<div class=newsitem onclick="window.open('${n.url||'#'}')"><small>${n.source} · ${n.time}</small><br>${n.title}</div>`).join('');return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
 async function loadAll(){try{let d=await j('/api/board');status.textContent='已更新 '+d.updated;
- indices.innerHTML=d.indices.map(i=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:22px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><br><small>成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('')||'暂无指数数据';
- emotion.innerHTML=`情绪分 <b style="font-size:28px">${d.emotion.score}</b> · 涨停强势 ${d.emotion.limitUp}只<br><small>${d.emotion.note}</small>`;
+ strip.innerHTML=`<div><b>${d.emotion.score}</b>情绪分</div><div><b>${d.emotion.limitUp}</b>涨停强势</div><div><b>${d.pool.length}</b>异动入池</div><div><b>${d.updated}</b>更新(北京)</div>`;
+ themes.innerHTML=(d.themes||[]).slice(0,3).map((t,i)=>`<div class=theme onclick="loadStock('${t.leader_code}')"><span class=rank>TOP ${i+1}</span> <span class="${cls(t.pct)}">${sgn(t.pct)}%</span><h3>${t.name}</h3><small>${t.count}只成分 · 成交额 ${(t.amount/1e8).toFixed(1)}亿</small><p>核心股 <b>${t.leader}</b> ${t.leader_code} <span class="${cls(t.leader_pct)}">${sgn(t.leader_pct)}%</span> ${t.leader_price}</p></div>`).join('')||'题材数据加载中…';
+ emotion.innerHTML=`<div class=bar><i style="width:${d.emotion.score}%"></i></div>情绪分 <b style="font-size:28px;color:#00f5a0">${d.emotion.score}</b> · 涨停强势 ${d.emotion.limitUp}只<br><small>${d.emotion.note}</small>`;
+ indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:22px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=300 height=44></canvas><small>成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('')||'暂无指数数据';
+ d.indices.forEach((it,n)=>{let c=document.getElementById('sp'+n);if(!c||!it.spark||it.spark.length<2)return;let x=c.getContext('2d'),a=it.spark,hi=Math.max(...a),lo=Math.min(...a);x.strokeStyle=it.pct>=0?'#ff3860':'#00e676';x.lineWidth=2;x.beginPath();a.forEach((v,i)=>{let px=i/(a.length-1)*296+2,py=40-(v-lo)/((hi-lo)||1)*36;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
  pool.innerHTML=d.pool.map(s=>`<li onclick="loadStock('${s.code}')">${s.name} ${s.code} <span class=up>${sgn(s.pct)}%</span> ${s.price} 成交额 ${(s.amount/1e8).toFixed(1)}亿</li>`).join('')||'<li>暂无强势异动</li>';
  limitup.innerHTML=d.limitup.map(s=>`<li onclick="loadStock('${s.code}')">${s.name} ${s.code} <span class=up>${sgn(s.pct)}%</span> ${s.price} 换手 ${s.turnover}%</li>`).join('')||'<li>暂无涨停强势股</li>';
  newsCn.innerHTML=newsHtml(d.news_cn);newsEn.innerHTML=newsHtml(d.news_en);
@@ -260,7 +297,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-2"})
+                self.sendj({"ok": True, "version": "full-public-3"})
             elif u.path == "/api/search":
                 self.sendj({"results": search_stocks(q.get("q", [""])[0])})
             elif u.path == "/api/stock":
@@ -276,6 +313,9 @@ class H(BaseHTTPRequestHandler):
             elif u.path == "/api/board":
                 idx = sina_quote(["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"])
                 indices = [idx[k] for k in ["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"] if k in idx]
+                for it, s in zip(indices, ["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"]):
+                    try: it["spark"] = index_spark(s)
+                    except Exception: it["spark"] = []
                 def safe(fn, default):
                     try: return fn()
                     except Exception: return default
@@ -286,10 +326,12 @@ class H(BaseHTTPRequestHandler):
                     f_cal = ex.submit(safe, calendar, [])
                     f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
                     f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
+                    f_themes = ex.submit(safe, themes, [])
                     pool, limit = f_pool.result(); news_cn = f_cn.result(); news_en = f_en.result()
                     cal = f_cal.result(); comm = f_comm.result(); crypto = f_crypto.result()
+                    theme_list = f_themes.result()
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
-                self.sendj({"indices": indices, "pool": pool, "limitup": limit,
+                self.sendj({"indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
                             "emotion": {"limitUp": len(limit), "score": score,
