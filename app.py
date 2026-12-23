@@ -404,6 +404,31 @@ CHAIN = {"餐饮业":["上游 农产品/调味品","中游 餐饮门店","下游
 def chain_for(name):
     return CHAIN.get(name, ["上游 原材料/设备","中游 制造/服务","下游 渠道/终端消费"])
 
+# ---- 市场驾驶舱借鉴 (theBigGavin/marketingdashboard, MIT) ----
+# 只借鉴一屏驾驶舱思路: 美债曲线/2s10s利差/VIX恐慌/产业链全景, 自行实现不搬代码文案。
+YIELD=[("美债3月","^IRX","%"),("美债5年","^FVX","%"),("美债10年","^TNX","%"),("美债30年","^TYX","%"),("VIX恐慌指数","^VIX","点"),("美元指数","DX-Y.NYB","点")]
+CHAINS={"半导体":[("上游 设备/材料",["002371","688012"]),("中游 制造/封测",["688981","600584"]),("下游 设计/应用",["603501","002049"])],
+"AI算力":[("上游 芯片/服务器",["601138","000977"]),("中游 光模块/PCB",["300308","002463"]),("下游 大模型/应用",["002230","300033"])],
+"新能源车":[("上游 锂电材料",["002460","300750"]),("中游 电池/电机",["300750","002594"]),("下游 整车",["002594","601633"])],
+"机器人":[("上游 减速器/电机",["688017","002472"]),("中游 本体",["300124","002747"]),("下游 集成应用",["300024","002698"])],
+"创新药":[("上游 CXO",["603259","300759"]),("中游 研发",["688235","688180"]),("下游 商业化",["600276","688331"])]}
+def cockpit_bundle():
+    y=assets(YIELD)
+    ymap={r["name"]:r.get("price") for r in y}
+    spread=None
+    if ymap.get("美债10年") and ymap.get("美债5年"): spread=round(ymap["美债10年"]-ymap["美债5年"],3)
+    codes=sorted({c for ch in CHAINS.values() for _,cs in ch for c in cs})
+    q=sina_quote(codes)
+    chains=[]
+    for name,layers in CHAINS.items():
+        ls=[]
+        for layer,cs in layers:
+            stocks=[{"code":c,"name":q.get(c,{}).get("name",c),"price":q.get(c,{}).get("price"),"pct":q.get(c,{}).get("pct",0)} for c in cs]
+            ls.append({"layer":layer,"stocks":stocks,"avg_pct":round(sum(x["pct"] for x in stocks)/len(stocks),2) if stocks else 0})
+        chains.append({"name":name,"layers":ls,"avg_pct":round(sum(l["avg_pct"] for l in ls)/len(ls),2)})
+    chains.sort(key=lambda x:-x["avg_pct"])
+    return {"source":"玑衡驾驶舱(借鉴一屏思路·Yahoo/新浪公开源)","yields":y,"spread_10y5y":spread,"chains":chains,"updated":bjfull()}
+
 HTML = r"""<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>玑衡 · 量化终端</title>
 <meta name=description content="玑衡量化公开终端：A股市场概览、题材、选股池、K线、新闻、大宗与虚拟资产实时看盘">
@@ -541,7 +566,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class="card third" data-sec="虚拟资产"><h2>虚拟资产 <small id=cryptoTime></small></h2><div id=crypto>加载中…</div><small>虚拟资产波动大，风险自担。</small></section>
 <section class="card wide" data-sec="情绪周期"><h2>情绪周期 <small>涨停强势 · 情绪分 · 方程式融合</small></h2><div id=emotionCycle>加载中…</div><div id=cycleEq style="margin-top:14px"></div></section>
 <section class="card wide" data-sec="VIP消息"><h2>👑 VIP消息</h2><div style="line-height:1.9;font-size:16px"><p>重要消息档 <b style="color:#ffd166">168元/月</b> · 一般档 <b style="color:#7ee7ff">68元/月</b></p><p>公开版只显示说明，不显示VIP一手消息内容。开通请联系主人确认后发开通码；数据板块对所有人免费只读。</p><small>股市有风险，投资需谨慎。</small></div></section>
-<section class="card wide" data-sec="全栈数据"><h2>全栈数据 · AKShare + OpenBB数据层 <small>接口类目 · 实时状态</small></h2><div id=fullstack>加载中…</div><div id=akshare>加载中…</div><div id=openbb>加载中…</div></section>
+<section class="card wide" data-sec="全栈数据"><h2>全栈数据 · AKShare + OpenBB数据层 <small>接口类目 · 实时状态</small></h2><div id=fullstack>加载中…</div><div id=akshare>加载中…</div><div id=openbb>加载中…</div><div id=cockpit>加载中…</div></section>
 <section class="card wide" data-sec="策略蒸馏"><h2>🧬 策略蒸馏 · 量化研究手册融合</h2><div style="line-height:1.9"><p>主人专属数据不公开。以下为方法框架（借鉴 QuantML 量化研究手册思路，自行整理）：</p><ol><li>认知与成本：T+1、涨跌停、印花税、冲击成本先算清</li><li>数据防泄漏：PIT时点对齐，财报只用当时可见版本，防未来函数</li><li>特征因子：量价/基本面/订单失衡，去极值标准化中性化</li><li>因子评估：IC/RankIC/ICIR、分层单调性、衰减半衰期</li><li>机器学习：Purged+Embargo交叉验证，防标签泄漏</li><li>风险组合：Barra风险、跟踪误差、换手约束</li><li>全真回测：涨跌停不可成交、停牌、成本摩擦</li><li>归因监控：Brinson/Barra归因、漂移预警、熔断</li></ol><p>检查清单：零未来函数 □ 成本齐全 □ 样本外盲测 □ 假因子排查 □</p><small>概念方法学习参考，不荐股不承诺收益。股市有风险，投资需谨慎。</small></div></section>
 </main>
 <footer>玑衡 JIHENG Quant 公开终端 · 数据源 AKShare数据层(新浪)/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
@@ -628,6 +653,9 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
  +obTbl('全球指数 obb.index',ob.global_index)+obTbl('美股大盘股 obb.equity',ob.us_equity)+obTbl('外汇 obb.currency',ob.forex)+'</div>'
  +'<details style="margin-top:12px"><summary style="cursor:pointer;color:#7ee7ff">OpenBB 接口目录(已接入/需密钥)</summary><table><tr><th>接口</th><th>类目</th><th>说明</th><th>状态</th></tr>'
  +(ob.catalog||[]).map(c=>`<tr><td>${c.interface}</td><td>${c.category}</td><td style="text-align:left">${c.desc}</td><td>${c.status}</td></tr>`).join('')+'</table></details>';}catch(e){}
+ try{let ck=d.cockpit||{};cockpit.innerHTML='<h2 style="font-size:17px;margin-top:16px">🧭 市场驾驶舱 · 美债曲线与产业链全景 <small>'+(ck.source||'')+' · '+(ck.updated||'')+'</small></h2>'
+ +'<div class=cockpit><div class=panel><h3>美债收益率 / VIX / 美元</h3><table>'+(ck.yields||[]).map(r=>`<tr><td><b>${r.name}</b></td><td>${r.price??'—'}${r.unit||''}</td><td class="${cls(r.pct)}">${sgn(r.pct)}%</td></tr>`).join('')+`</table><small>10年-5年利差 ${ck.spread_10y5y??'—'}%（曲线陡峭度）</small></div>`
+ +(ck.chains||[]).map(ch=>`<div class=panel><h3>⛓️ ${ch.name} <span class="${cls(ch.avg_pct)}">${sgn(ch.avg_pct)}%</span></h3>`+ch.layers.map(l=>`<div><small>${l.layer}</small> `+l.stocks.map(x=>`<span class=click onclick="loadStock('${x.code}')"><b>${x.name}</b> <span class="${cls(x.pct)}">${sgn(x.pct)}%</span></span>`).join(' · ')+'</div>').join('')+'</div>').join('')+'</div>';}catch(e){}
  indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:24px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=320 height=48></canvas><small>${i.date||''} ${i.time||''} · 成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('');
  d.indices.forEach((it,n)=>{let c=document.getElementById('sp'+n);if(!c||!it.spark||it.spark.length<2)return;let x=c.getContext('2d'),a=it.spark,hi=Math.max(...a),lo=Math.min(...a);x.strokeStyle=it.pct>=0?'#ff3860':'#00e676';x.lineWidth=2;x.beginPath();a.forEach((v,i)=>{let px=i/(a.length-1)*314+3,py=43-(v-lo)/((hi-lo)||1)*38;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
@@ -783,7 +811,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-15-charts", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-16-cockpit", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -793,6 +821,8 @@ class H(BaseHTTPRequestHandler):
                 self.sendb(icon_png(size, "maskable" in u.path), "image/png")
             elif u.path == "/api/openbb":
                 self.sendj(openbb_bundle())
+            elif u.path == "/api/cockpit":
+                self.sendj(cockpit_bundle())
             elif u.path == "/api/akshare":
                 ds = q.get("dataset", ["all"])[0]
                 if ds == "catalog":
@@ -842,7 +872,7 @@ class H(BaseHTTPRequestHandler):
                     f_cal = ex.submit(safe, calendar, [])
                     f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
                     f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
-                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {})
+                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {}); f_ck = ex.submit(safe, cockpit_bundle, {})
                     indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 8); news_cn = _res(f_cn, []); news_en = _res(f_en, [])
                     theme_list = _res(f_themes, [])
                     # equation fusion for pool (parallel klines, cached)
@@ -877,7 +907,7 @@ class H(BaseHTTPRequestHandler):
                     cal = _res(f_cal, []); comm = _res(f_comm, []); crypto = _res(f_crypto, [])
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
                 main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
-                self.sendj({"akshare": _res(f_ak, {}, 9), "openbb": _res(f_ob, {}, 9), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
+                self.sendj({"akshare": _res(f_ak, {}, 9), "openbb": _res(f_ob, {}, 9), "cockpit": _res(f_ck, {}, 9), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
                             "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
