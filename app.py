@@ -878,10 +878,10 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1!important}}
-.topticker{display:flex;align-items:center;gap:10px;padding:9px 14px;margin:0;border-bottom:1px solid #17507e66;background:#04101f99;cursor:pointer;font-size:13.5px}.topticker .ticklabel{flex:none;color:#ff3860;font-weight:800;letter-spacing:.05em}.topticker .ticker-mask{flex:1;min-width:0;overflow:hidden;white-space:nowrap}.topticker .ticker-in{animation-duration:70s}.topticker:active .ticker-in{animation-play-state:paused}.skel{height:14px;border-radius:7px;margin:10px 0;background:linear-gradient(90deg,#0a1c33 25%,#14365e 50%,#0a1c33 75%);background-size:200% 100%;animation:skel 1.4s infinite}.skel+.skel{width:72%}@keyframes skel{from{background-position:200% 0}to{background-position:-200% 0}}.ticker{overflow:hidden;white-space:nowrap;padding:12px 2px;margin-bottom:14px;border-bottom:1px solid #17507e66;font-size:14px}.ticker-in{display:inline-block;animation:tickmove 30s linear infinite}.ticker:active .ticker-in{animation-play-state:paused}@keyframes tickmove{from{transform:translateX(0)}to{transform:translateX(-50%)}}.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
+.topticker{display:flex;align-items:center;gap:10px;padding:13px 16px;margin:0;border-bottom:1px solid #17507e66;background:#04101f99;cursor:pointer;font-size:13.5px}.topticker .ticklabel{flex:none;color:#ff3860;font-weight:800;letter-spacing:.05em}.topticker .ticker-mask{flex:1;min-width:0;overflow:hidden;white-space:nowrap}.topticker .ticker-in{animation-duration:70s}.topticker:active .ticker-in{animation-play-state:paused}.skel{height:14px;border-radius:7px;margin:10px 0;background:linear-gradient(90deg,#0a1c33 25%,#14365e 50%,#0a1c33 75%);background-size:200% 100%;animation:skel 1.4s infinite}.skel+.skel{width:72%}@keyframes skel{from{background-position:200% 0}to{background-position:-200% 0}}.ticker{overflow:hidden;white-space:nowrap;padding:12px 2px;margin-bottom:14px;border-bottom:1px solid #17507e66;font-size:14px}.ticker-in{display:inline-block;animation:tickmove 30s linear infinite}.ticker:active .ticker-in{animation-play-state:paused}@keyframes tickmove{from{transform:translateX(0)}to{transform:translateX(-50%)}}.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>北京时间 --:--:--</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
-<div id=newsTicker class=topticker style="display:none" onclick="showSecByName('财经日历')" title="点击看财经日历"><span class=ticklabel>📢重要数据</span><div class=ticker-mask><div id=newsTickerIn class=ticker-in></div></div><span style="flex:none;color:#7d9db8">›</span></div>
+<div id=newsTicker class=topticker style="display:flex" onclick="showSecByName('财经日历')" title="点击看财经日历"><span class=ticklabel>📢重要数据</span><div class=ticker-mask><div id=newsTickerIn class=ticker-in style="animation:none">今日暂无重要数据公布</div></div><span style="flex:none;color:#7d9db8">›</span></div>
 <div id=installTip></div>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
@@ -1053,13 +1053,13 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
  let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
  cal.innerHTML='<table><tr><th>事件</th><th>公布时间(北京)</th><th>重要</th><th>公布/预期/前值</th></tr>'+[...d.calendar].slice(-24).reverse().map(e=>`<tr><td>${e.country} ${esc(e.title)}</td><td>${e.bj_date||e.date} ${e.bj_time||e.time}</td><td>${e.impact}</td><td>${e.actual?'<b style="color:#00f5a0">'+esc(e.actual)+'</b>':'待公布'} / ${esc(e.forecast||'—')} / ${esc(e.previous||'—')}</td></tr>`).join('')+'</table><small>含本周历史记录，公布值留档可查</small>';
  try{let _todayBj=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
-  // 滚动条铁律：只上当天已公布的重要数据，未公布不上，隔天消失，不堆预告
-  let ev=(d.calendar||[]).filter(e=>(e.impact=='高'||/CPI|Non-Farm|FOMC|Federal Funds|LPR|GDP|PCE|Unemployment|议息|非农/i.test(e.title))&&e.bj_date==_todayBj&&e.actual&&String(e.actual).trim());
-  let html=ev.length?'<div class=ticker-in>'+(ev.map(e=>{
-    let dir='';if(e.forecast){let a=parseFloat(e.actual),f=parseFloat(e.forecast);if(!isNaN(a)&&!isNaN(f))dir=a>f?' <span style="color:#ff3860">超预期</span>':a<f?' <span style="color:#00e676">不及预期</span>':' <span>符合预期</span>'}
-    return `📢 <b>${esc(e.country)} ${esc(e.title)}</b> 北京时间 ${e.bj_time} 已公布 · 公布值 <b style="color:#00f5a0">${esc(e.actual)}</b>${dir}`}).join('　　｜　　')+'　　｜　　').repeat(2)+'</div>':'';
-  let _nt=document.getElementById('newsTicker'),_nti=document.getElementById('newsTickerIn');
-  if(ev.length){_nti.innerHTML=html.replace(/^<div class=ticker-in>/,'').replace(/<\/div>$/,'');_nt.style.display='flex'}else{_nt.style.display='none'}}catch(e){}
+  // 数据条常显：只滚动当天已公布；当天没有则静态显示今日暂无，不拿往日凑
+  let ev=(d.calendar||[]).filter(e=>(e.impact=='高'||/CPI|Non-Farm|FOMC|Federal Funds|LPR|GDP|PCE|Unemployment|议息|非农|PMI|Retail Sales/i.test(e.title))&&e.bj_date==_todayBj&&e.actual&&String(e.actual).trim());
+  let _nt=document.getElementById('newsTicker'),_nti=document.getElementById('newsTickerIn');_nt.style.display='flex';
+  if(ev.length){_nti.style.animation='';_nti.innerHTML=(ev.map(e=>{let dir='';if(e.forecast){let x=parseFloat(e.actual),f=parseFloat(e.forecast);if(!isNaN(x)&&!isNaN(f))dir=x>f?' <span style="color:#ff3860">超预期</span>':x<f?' <span style="color:#00e676">不及预期</span>':' <span>符合预期</span>'}
+    return `📢 今日已公布 <b>${esc(e.country)} ${esc(e.title)}</b> 北京时间 ${e.bj_time} · 公布值 <b style="color:#00f5a0">${esc(e.actual)}</b>${e.forecast?' · 预期 '+esc(e.forecast):''}${e.previous?' · 前值 '+esc(e.previous):''}${dir}`}).join('　　｜　　')+'　　｜　　').repeat(2)}
+  else{_nti.style.animation='none';_nti.textContent='今日暂无重要数据公布'}}
+ catch(e){let _nt=document.getElementById('newsTicker');if(_nt)_nt.style.display='flex'}
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
 
  try{let mf=d.money_flow||{};moneyTime.textContent='更新 北京时间 '+d.updated;
@@ -1181,7 +1181,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v44-ticker-today';
+const CACHE='jiheng-shell-v46-ticker-today-static';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1259,7 +1259,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-44-ticker-today-released", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-46-ticker-today-static", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
