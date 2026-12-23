@@ -42,8 +42,8 @@ def sina_quote(codes):
             }
     return out
 
-def klines_sina(c):
-    d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={sym(c)}&scale=240&ma=no&datalen=250", 60)
+def klines_sina(c, n=250):
+    d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={sym(c)}&scale=240&ma=no&datalen={n}", 60)
     return [[x["day"], float(x["open"]), float(x["close"]), float(x["high"]), float(x["low"]), float(x["volume"])] for x in d]
 
 def yahoo_chart(symbol, rng="1y", interval="1d"):
@@ -88,7 +88,7 @@ def pool_and_limit():
         pct = float(s.get("changepercent") or 0); amt = float(s.get("amount") or 0)
         item = {"code": s["code"], "name": s["name"], "pct": round(pct, 2),
                 "price": float(s["trade"] or 0), "amount": amt,
-                "turnover": float(s.get("turnoverratio") or 0)}
+                "turnover": float(s.get("turnoverratio") or 0), "per": float(s.get("per") or 0), "pb": float(s.get("pb") or 0), "mktcap": float(s.get("mktcap") or 0), "volume": float(s.get("volume") or 0)}
         if 9.8 <= pct <= 30 and "ST" not in s["name"]:
             limit.append(item)
         if pct > 3 and amt > 2e8 and "ST" not in s["name"] and len(pool) < 20:
@@ -172,66 +172,167 @@ def assets(items):
     with ThreadPoolExecutor(max_workers=6) as ex:
         return list(ex.map(one, items))
 
+# ---- 10 equation fusion factors (concept models, real data) ----
+import math
+def clamp(v, lo=0, hi=100):
+    return round(max(lo, min(hi, v)), 1)
+def ma(vals, n):
+    return sum(vals[-n:]) / min(n, len(vals)) if vals else 0
+def ema_series(vals, n):
+    k = 2 / (n + 1); out = []
+    for v in vals:
+        out.append(v if not out else v * k + out[-1] * (1 - k))
+    return out
+def indicators(kl):
+    closes = [r[2] for r in kl]; vols = [r[5] for r in kl]
+    if len(closes) < 5:
+        return {}
+    dif = [a - b for a, b in zip(ema_series(closes, 12), ema_series(closes, 26))]
+    dea = ema_series(dif, 9)
+    gains = [max(0, closes[i] - closes[i-1]) for i in range(1, len(closes))]
+    losses = [max(0, closes[i-1] - closes[i]) for i in range(1, len(closes))]
+    ag, al = ma(gains, 14), ma(losses, 14)
+    rsi = 100 - 100 / (1 + ag / al) if al else 100
+    lo9 = min(r[4] for r in kl[-9:]); hi9 = max(r[3] for r in kl[-9:])
+    rsv = (closes[-1] - lo9) / (hi9 - lo9) * 100 if hi9 > lo9 else 50
+    kdj_k = rsv * 0.34 + 50 * 0.66; kdj_d = kdj_k * 0.34 + 50 * 0.66
+    # chip cost: decay-weighted vwap proxy
+    wsum = csum = 0
+    for i, r in enumerate(kl[-60:]):
+        w = (r[5] or 1) * (0.97 ** (len(kl[-60:]) - i))
+        wsum += w; csum += w * r[2]
+    chip = csum / wsum if wsum else closes[-1]
+    hi60 = max(r[3] for r in kl[-60:]); lo60 = min(r[4] for r in kl[-60:])
+    return {
+        "ma5": round(ma(closes, 5), 2), "ma10": round(ma(closes, 10), 2),
+        "ma20": round(ma(closes, 20), 2), "ma60": round(ma(closes, 60), 2),
+        "macd_dif": round(dif[-1], 3), "macd_dea": round(dea[-1], 3),
+        "macd_hist": round((dif[-1] - dea[-1]) * 2, 3), "rsi": round(rsi, 1),
+        "kdj_k": round(kdj_k, 1), "kdj_d": round(kdj_d, 1), "kdj_j": round(3*kdj_k - 2*kdj_d, 1),
+        "vol_ratio": round(vols[-1] / ma(vols[:-1], 20), 2) if len(vols) > 20 and ma(vols[:-1], 20) else 1,
+        "chip_cost": round(chip, 2),
+        "profit_ratio": round((closes[-1] - chip) / chip * 100, 2) if chip else 0,
+        "position60": round((closes[-1] - lo60) / (hi60 - lo60) * 100, 1) if hi60 > lo60 else 50,
+        "support20": round(min(r[4] for r in kl[-20:]), 2),
+        "resist20": round(max(r[3] for r in kl[-20:]), 2),
+        "mom5": round((closes[-1] / closes[-6] - 1) * 100, 2) if len(closes) > 6 else 0,
+        "mom20": round((closes[-1] / closes[-21] - 1) * 100, 2) if len(closes) > 21 else 0,
+    }
+EQ_NAMES = ["资金流连续性", "趋势破位强度", "盘口有效成交", "量价耦合波动", "筹码成本记忆",
+            "股价压力振荡", "板块联动传染", "趋势边界分离", "题材热度衰减", "胜率演化动力"]
+def equations(pct, turnover, amount, kl, quote=None, theme_pct=0):
+    ind = indicators(kl) if kl else {}
+    closes = [r[2] for r in kl] if kl else []
+    price = closes[-1] if closes else 0
+    vr = ind.get("vol_ratio", 1); rsi = ind.get("rsi", 50)
+    bidv = askv = 0
+    if quote:
+        bidv = sum(b[1] for b in quote.get("bids", [])); askv = sum(a[1] for a in quote.get("asks", []))
+    imb = (bidv - askv) / (bidv + askv) if bidv + askv else 0
+    updays = sum(1 for i in range(1, min(21, len(closes))) if closes[-i] > closes[-i-1]) / 20 if len(closes) > 5 else 0.5
+    f = [
+        clamp(50 + pct * 4 + min(20, math.log10(amount + 1) - 7) * 3 + min(turnover, 15)),
+        clamp(50 + (price / ind["ma20"] - 1) * 400 + ind.get("mom20", 0) * 1.2 + (vr - 1) * 10) if ind.get("ma20") else 50,
+        clamp(55 + imb * 45 - max(0, turnover - 20)),
+        clamp(50 + pct * 3 * min(vr, 3) / 1.5 + (vr - 1) * 8),
+        clamp(50 + ind.get("profit_ratio", 0) * 1.5 - max(0, ind.get("position60", 50) - 85)),
+        clamp(100 - abs(rsi - 55) * 1.6 + pct * 2),
+        clamp(50 + theme_pct * 8 + pct * 2),
+        clamp(70 - abs(price / ind["ma20"] - 1) * 500 + ind.get("mom5", 0)) if ind.get("ma20") else 50,
+        clamp(50 + pct * 5 - max(0, ind.get("mom5", 0) - pct) * 1.5),
+        clamp(updays * 80 + 10 + ind.get("mom20", 0) * 0.5),
+    ]
+    weights = [1.4, 1.3, 1.0, 1.1, 0.9, 0.8, 1.0, 0.8, 1.0, 0.9]
+    fusion = round(sum(a * w for a, w in zip(f, weights)) / sum(weights), 1)
+    return {"fusion": fusion, "factors": [{"name": n, "score": s} for n, s in zip(EQ_NAMES, f)],
+            "indicators": ind}
+
 HTML = r"""<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>玑衡 · JIHENG Quant 公开版</title>
+<title>玑衡 · JIHENG Quant 公开终端</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#030712;color:#e8f4ff;font-family:"Yuanti SC","PingFang SC","Microsoft YaHei",sans-serif}
-header{padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:#030712ee;z-index:9;border-bottom:1px solid #123}
-h1{font-size:22px;margin:0;background:linear-gradient(90deg,#00f5a0,#00d9f5,#ff3860);-webkit-background-clip:text;color:transparent}
-.warn{background:#2a1d05;color:#ffd166;padding:8px 16px;font-size:13px}
-nav{display:flex;gap:8px;overflow-x:auto;padding:10px 14px}nav button{white-space:nowrap}
-button,input{background:#10243f;color:#fff;border:1px solid #00d9f5;border-radius:999px;padding:9px 16px;font-size:15px}
+*{box-sizing:border-box}body{margin:0;background:#01040a;color:#e8f4ff;font-family:"Yuanti SC","PingFang SC","Microsoft YaHei",sans-serif;background-image:radial-gradient(900px 500px at 20% -10%,#00f5a022,transparent),radial-gradient(900px 500px at 90% 0,#0077ff22,transparent)}
+header{padding:14px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;background:#01040add;backdrop-filter:blur(8px);z-index:9;border-bottom:1px solid #00d9f533}
+h1{font-size:26px;margin:0;background:linear-gradient(90deg,#00f5a0,#00d9f5,#ff3860);-webkit-background-clip:text;color:transparent;letter-spacing:1px}
+.live{color:#00f5a0;font-size:13px}.live i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0;box-shadow:0 0 10px #00f5a0;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.warn{background:#2a1d05;color:#ffd166;padding:7px 20px;font-size:13px}
+nav{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;position:sticky;top:57px;background:#01040acc;z-index:8}
+button,input{background:#0a1c33;color:#fff;border:1px solid #00d9f5;border-radius:999px;padding:9px 16px;font-size:15px}
 button{background:linear-gradient(90deg,#00b37a,#0077ff);border:0;cursor:pointer}
-nav button{background:#0b1626;border:1px solid #1e4d7a}nav button.on{background:linear-gradient(90deg,#00b37a,#0077ff)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;padding:14px}
-.card{background:#071426;border:1px solid #17365d;border-radius:18px;padding:16px;box-shadow:0 0 24px #00d9f522}
-.card h2{margin:0 0 12px;font-size:18px;color:#7ee7ff}
-.up{color:#ff3860}.down{color:#00e676}li{margin:9px 0;cursor:pointer;line-height:1.45}
-canvas{width:100%;height:280px}.idx{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.idx div{background:#040d1d;border:1px solid #123;border-radius:12px;padding:10px}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid #123;text-align:right}
-td:first-child,th:first-child{text-align:left}
-.scrollbox{height:360px;overflow:hidden;position:relative}
-.scrollin{animation:up 60s linear infinite}.scrollbox:hover .scrollin,.scrollbox:active .scrollin{animation-play-state:paused}
-@keyframes up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
-.newsitem{padding:10px 0;border-bottom:1px solid #123;line-height:1.5}.newsitem small{color:#8fb8d8}
-#suggest div{padding:10px;border-bottom:1px solid #123;cursor:pointer}
-.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0}
-small{color:#8fb8d8}.hide{display:none}
-.hero{grid-column:1/-1;background:linear-gradient(160deg,#04140f,#071426 55%,#0a1030);border:1px solid #00f5a055}
-.hero h2{font-size:24px;color:#00f5a0}.sub{color:#9fd8ff;margin:-6px 0 14px}
-.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
-.strip div{background:#020a14;border:1px solid #14532d;border-radius:14px;padding:10px;text-align:center}
-.strip b{font-size:24px;color:#00f5a0;display:block}
-.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+nav button{background:#071426;border:1px solid #1e4d7a;white-space:nowrap}nav button.on{background:linear-gradient(90deg,#00b37a,#0077ff)}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;padding:14px;max-width:1600px;margin:auto}
+.card{background:linear-gradient(165deg,#071a2e,#040d1d);border:1px solid #17507e;border-radius:18px;padding:16px;box-shadow:0 0 28px #00d9f51c;grid-column:span 6}
+.wide{grid-column:span 12}.third{grid-column:span 4}
+.card h2{margin:0 0 12px;font-size:19px;color:#7ee7ff}.card h2 small{color:#8fb8d8;font-size:12px}
+.up{color:#ff3860}.down{color:#00e676}small{color:#8fb8d8}.hide{display:none!important}
+canvas{width:100%}#k{height:320px}.spark{height:48px}
+.strip{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px}
+.strip div{background:#020a14;border:1px solid #14532d;border-radius:14px;padding:12px;text-align:center}
+.strip b{font-size:26px;color:#00f5a0;display:block}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .theme{background:#020a14;border:1px solid #0e7490;border-radius:16px;padding:14px;cursor:pointer}
-.theme .rank{color:#ffd166;font-weight:700}.theme h3{margin:6px 0;font-size:20px;color:#e8f4ff}
-.bar{height:10px;background:#122;border-radius:99px;overflow:hidden;margin:8px 0}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,#00f5a0,#00d9f5,#ff3860)}
-.spark{width:100%;height:44px}
-@media(max-width:640px){.grid{grid-template-columns:1fr;padding:10px}.strip{grid-template-columns:repeat(2,1fr)}h1{font-size:19px}}
+.theme:hover{border-color:#00f5a0}.theme h3{margin:6px 0;font-size:20px}
+.bar{height:9px;background:#0b2239;border-radius:99px;overflow:hidden;flex:1}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#0077ff,#00f5a0,#ffd166,#ff3860);transition:width .6s}
+.eqrow{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:14px}
+.eqrow span{width:110px}.eqrow b{width:44px;text-align:right;color:#00f5a0}
+.idx{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.idx div{background:#020a14;border:1px solid #123a5c;border-radius:14px;padding:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 5px;border-bottom:1px solid #102a44;text-align:right}
+td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:hover{background:#00f5a011}
+.eqbadge{display:inline-block;background:linear-gradient(90deg,#00b37a,#0077ff);border-radius:8px;padding:2px 9px;font-weight:700;color:#fff}
+.scrollbox{height:380px;overflow:hidden}.scrollin{animation:up 65s linear infinite}
+.scrollbox:hover .scrollin,.scrollbox:active .scrollin{animation-play-state:paused}
+@keyframes up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+.newsitem{padding:10px 0;border-bottom:1px solid #102a44;line-height:1.5;cursor:pointer}
+.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0}
+#suggest div{padding:10px;border-bottom:1px solid #102a44;cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
+.kpis div{background:#020a14;border:1px solid #123a5c;border-radius:12px;padding:10px;text-align:center}
+.kpis b{display:block;font-size:19px;color:#7ee7ff}
+.radarwrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#radar{width:210px;height:210px}
+footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
+@media(max-width:900px){.card,.third{grid-column:span 12}.strip{grid-template-columns:repeat(3,1fr)}h1{font-size:20px}nav{top:52px}}
+@media(max-width:520px){.strip{grid-template-columns:repeat(2,1fr)}.grid{padding:10px}table{font-size:13px}.eqrow span{width:92px}}
 </style>
-<header><h1>玑衡 · 量化终端</h1><span id=clock></span><span id=status>数据加载中…</span></header>
-<div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
+<header><h1>玑衡 · JIHENG QUANT</h1><span class=live><i></i> 实时终端</span><span id=clock></span><span id=status>数据加载中…</span></header>
+<div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
-<main id=main class=grid>
-<section class="card hero" data-sec="市场概览"><h2>市场概览</h2><p class=sub>先看今日题材，再结合盘中情绪与主要指数确认市场状态</p>
+<main class=grid>
+<section class="card wide" data-sec="市场概览"><h2>市场概览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2>
 <div class=strip id=strip><div>加载中…</div></div>
-<h2 style="font-size:19px">🔥 今日题材 TOP · 核心股</h2><div class=themes id=themes>加载中…</div>
-<small>按行业平均涨幅排序，核心股为该行业领涨股；排名反映当前强度，不是买入信号。</small>
-<h2 style="font-size:19px;margin-top:18px">市场情绪</h2><div id=emotion>加载中…</div>
-<h2 style="font-size:19px;margin-top:18px">主要指数 · 当日走势</h2><div id=indices class=idx>加载中…</div></section>
-<section class=card data-sec="行情K线"><h2>行情K线 · 个股搜索</h2>
-<div class=searchrow><input id=q placeholder="输入股票名称或代码，如 杭钢股份 / 600126"><button onclick=doSearch()>搜索</button></div>
-<div id=suggest></div><div id=quote>加载中…</div><canvas id=k width=700 height=280></canvas><div id=book></div></section>
-<section class=card data-sec="选股池"><h2>选股池 · 实时异动</h2><ol id=pool><li>加载中…</li></ol><small>涨幅与成交额筛选，只读展示，点股票看K线。</small></section>
-<section class=card data-sec="题材涨停"><h2>题材涨停 · 涨停强势股</h2><ol id=limitup><li>加载中…</li></ol></section>
+<div class=radarwrap><canvas id=radar width=420 height=420></canvas>
+<div style="flex:1;min-width:260px"><h2 style="font-size:17px">🧮 市场方程式融合 · 10模型因子</h2><div id=marketEq>加载中…</div>
+<small>资金流连续性/趋势破位/盘口有效成交/量价耦合/筹码记忆/压力振荡/板块传染/边界分离/热度衰减/胜率演化，真实行情算分。</small></div></div>
+<h2 style="margin-top:16px">🔥 今日题材 TOP · 核心股</h2><div class=themes id=themes>加载中…</div>
+<h2 style="margin-top:16px">市场情绪</h2><div id=emotion>加载中…</div>
+<h2 style="margin-top:16px">主要指数 · 当日走势</h2><div id=indices class=idx>加载中…</div></section>
+
+<section class="card wide" data-sec="行情K线"><h2>行情K线 · 个股终端 <small>MA5/10/20/60 · MACD · RSI · KDJ · 筹码成本</small></h2>
+<div class=searchrow><input id=q placeholder="输入股票名称/拼音/代码，如 杭钢股份 / 600126"><button onclick=doSearch()>搜索</button></div>
+<div id=suggest></div><div id=quote>加载中…</div>
+<canvas id=k width=1100 height=320></canvas><canvas id=vol width=1100 height=90></canvas>
+<div class=kpis id=indKpis></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
+<div><h2 style="font-size:16px">🧮 个股方程式融合</h2><div id=stockEq></div></div>
+<div><h2 style="font-size:16px">五档盘口</h2><div id=book></div></div></div></section>
+
+<section class="card wide" data-sec="选股池"><h2>选股池 · 方程式融合分排序 <small>资金/量比/换手/估值全展示，点行看K线</small></h2>
+<div style="overflow-x:auto"><table id=poolTable><tr><td>加载中…</td></tr></table></div>
+<small>融合分由10模型因子加权，排名反映当前强度，不是买入信号。</small></section>
+
+<section class=card data-sec="题材涨停"><h2>题材涨停 · 涨停强势股</h2><div id=limitup>加载中…</div></section>
+<section class=card data-sec="题材涨停"><h2>行业题材全景 <small>热度衰减R · 联动传染</small></h2><div id=themeAll>加载中…</div></section>
+
 <section class=card data-sec="重要新闻"><h2>重要新闻 · 国内 <small id=newsCnTime></small></h2><div class=scrollbox><div class=scrollin id=newsCn>加载中…</div></div></section>
-<section class=card data-sec="重要新闻"><h2>重要新闻 · 国外 <small id=newsEnTime></small></h2><div class=scrollbox><div class=scrollin id=newsEn style="animation-duration:75s">加载中…</div></div><small>国外为外媒原文标题，点开看原文。</small></section>
-<section class=card data-sec="财经日历"><h2>财经日历 · 本周重要事件</h2><div id=cal>加载中…</div></section>
-<section class=card data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
-<section class=card data-sec="虚拟资产"><h2>虚拟资产 <small id=cryptoTime></small></h2><div id=crypto>加载中…</div><small>虚拟资产波动大，风险自担。</small></section>
+<section class=card data-sec="重要新闻"><h2>重要新闻 · 国外 <small id=newsEnTime></small></h2><div class=scrollbox><div class=scrollin id=newsEn style="animation-duration:80s">加载中…</div></div><small>国外为外媒原文标题，点开看原文。</small></section>
+
+<section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
+<section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
+<section class="card third" data-sec="虚拟资产"><h2>虚拟资产 <small id=cryptoTime></small></h2><div id=crypto>加载中…</div><small>虚拟资产波动大，风险自担。</small></section>
 </main>
+<footer>玑衡 JIHENG Quant 公开终端 · 数据源 新浪行情/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
 <script>
 const secs=['全部','市场概览','行情K线','选股池','题材涨停','重要新闻','财经日历','大宗商品','虚拟资产'];
 nav.innerHTML=secs.map((s,i)=>`<button class="${i==0?'on':''}" onclick="showSec('${s}',this)">${s}</button>`).join('');
@@ -240,7 +341,16 @@ function showSec(s,btn){document.querySelectorAll('nav button').forEach(b=>b.cla
 setInterval(()=>clock.textContent='北京时间 '+new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai'}),1000);
 async function j(u){let r=await fetch(u+(u.includes('?')?'&':'?')+'_='+Date.now(),{cache:'no-store'});let d=await r.json();if(d.error)throw new Error(d.error);return d}
 const cls=v=>v>=0?'up':'down',sgn=v=>(v>=0?'+':'')+v;
-let curCode='600126';
+const eqHtml=list=>(list||[]).map(f=>`<div class=eqrow><span>${f.name}</span><div class=bar><i style="width:${f.score}%"></i></div><b>${f.score}</b></div>`).join('');
+let curCode='600126',radarData=[];
+function drawRadar(){let c=radar,x=c.getContext('2d');x.clearRect(0,0,420,420);
+ let cx=210,cy=210,R=150;
+ for(let ring=1;ring<=4;ring++){x.strokeStyle='#17507e';x.beginPath();
+  for(let i=0;i<=10;i++){let a=-Math.PI/2+i/10*2*Math.PI,px=cx+Math.cos(a)*R*ring/4,py=cy+Math.sin(a)*R*ring/4;i?x.lineTo(px,py):x.moveTo(px,py)}x.stroke()}
+ if(radarData.length){x.beginPath();radarData.forEach((f,i)=>{let a=-Math.PI/2+i/10*2*Math.PI,r=R*f.score/100,px=cx+Math.cos(a)*r,py=cy+Math.sin(a)*r;i?x.lineTo(px,py):x.moveTo(px,py)});
+  x.closePath();x.fillStyle='#00f5a044';x.fill();x.strokeStyle='#00f5a0';x.lineWidth=2.5;x.stroke();
+  x.fillStyle='#7ee7ff';x.font='19px sans-serif';x.textAlign='center';
+  radarData.forEach((f,i)=>{let a=-Math.PI/2+i/10*2*Math.PI;x.fillText(f.name.slice(0,4),cx+Math.cos(a)*(R+38),cy+Math.sin(a)*(R+30)+6)})}}
 async function doSearch(){let v=q.value.trim();if(!v)return;
  if(/^\d{6}$/.test(v)){loadStock(v);return}
  suggest.innerHTML='搜索中…';
@@ -249,37 +359,58 @@ async function doSearch(){let v=q.value.trim();if(!v)return;
  }catch(e){suggest.innerHTML='搜索失败，请重试'}}
 q.addEventListener('keydown',e=>{if(e.key=='Enter')doSearch()});
 async function loadStock(code){if(code)curCode=code;suggest.innerHTML='';
- try{let d=await j('/api/stock?code='+curCode);
-  quote.innerHTML=`<h3>${d.name} ${d.code} <small>${d.date} ${d.time} · ${d.source}</small></h3><b class="${cls(d.pct)}" style="font-size:36px">${d.price}</b> <span class="${cls(d.pct)}">${sgn(d.pct)}%</span><p>今开 ${d.open} 高 ${d.high} 低 ${d.low} 昨收 ${d.prev}<br>成交额 ${(d.amount/1e8).toFixed(2)}亿</p>`;
-  book.innerHTML='<table><tr><th>卖五档</th><th>价</th><th>量(手)</th></tr>'+d.asks.slice().reverse().map((a,i)=>`<tr><td>卖${5-i}</td><td>${a[0]}</td><td>${(a[1]/100).toFixed(0)}</td></tr>`).join('')
+ try{let d=await j('/api/stock?code='+curCode),ind=(d.eq&&d.eq.indicators)||{};
+  quote.innerHTML=`<h3 style="margin:12px 0 4px">${d.name} ${d.code} <small>${d.date} ${d.time} · ${d.source}</small> <span class=eqbadge>方程融合 ${d.eq?d.eq.fusion:'—'}</span></h3><b class="${cls(d.pct)}" style="font-size:42px">${d.price}</b> <span class="${cls(d.pct)}" style="font-size:20px">${sgn(d.pct)}%</span><p>今开 ${d.open} · 最高 ${d.high} · 最低 ${d.low} · 昨收 ${d.prev} · 成交额 ${(d.amount/1e8).toFixed(2)}亿 · 成交量 ${(d.volume/10000).toFixed(0)}万手</p>`;
+  indKpis.innerHTML=[['MA5',ind.ma5],['MA10',ind.ma10],['MA20',ind.ma20],['MA60',ind.ma60],
+   ['MACD',ind.macd_hist],['DIF/DEA',(ind.macd_dif??'—')+'/'+(ind.macd_dea??'—')],
+   ['RSI',ind.rsi],['KDJ-K',ind.kdj_k],['量比',ind.vol_ratio],['筹码成本',ind.chip_cost],
+   ['获利盘%',ind.profit_ratio],['60日位置%',ind.position60],['支撑',ind.support20],['压力',ind.resist20],
+   ['5日动量%',ind.mom5],['20日动量%',ind.mom20]].map(a=>`<div><b>${a[1]??'—'}</b>${a[0]}</div>`).join('');
+  stockEq.innerHTML=eqHtml(d.eq&&d.eq.factors);
+  book.innerHTML='<table><tr><th>档位</th><th>价</th><th>量(手)</th></tr>'+d.asks.slice().reverse().map((a,i)=>`<tr><td>卖${5-i}</td><td>${a[0]}</td><td>${(a[1]/100).toFixed(0)}</td></tr>`).join('')
    +d.bids.map((a,i)=>`<tr><td>买${i+1}</td><td>${a[0]}</td><td>${(a[1]/100).toFixed(0)}</td></tr>`).join('')+'</table>';
   draw(d.klines)}catch(e){quote.innerHTML='行情加载失败，正在自动重试…';setTimeout(()=>loadStock(),5000)}}
-function draw(ks){let x=k.getContext('2d');x.clearRect(0,0,700,280);if(!ks||!ks.length)return;
- let a=ks.slice(-90),hi=Math.max(...a.map(v=>v[3])),lo=Math.min(...a.map(v=>v[4]));
- a.forEach((v,i)=>{let px=10+i*7.5,y=p=>260-(p-lo)/((hi-lo)||1)*240;
-  x.strokeStyle=x.fillStyle=v[2]>=v[1]?'#ff3860':'#00e676';
-  x.beginPath();x.moveTo(px,y(v[3]));x.lineTo(px,y(v[4]));x.stroke();
-  x.fillRect(px-2,Math.min(y(v[1]),y(v[2])),4,Math.max(2,Math.abs(y(v[1])-y(v[2]))))});
- x.strokeStyle='#ffd166';x.lineWidth=2.5;x.beginPath();
- a.forEach((v,i)=>{if(i<4)return;let ma=a.slice(i-4,i+1).reduce((s,z)=>s+z[2],0)/5;
-  let px=10+i*7.5,y=260-(ma-lo)/((hi-lo)||1)*240;i==4?x.moveTo(px,y):x.lineTo(px,y)});
- x.stroke();x.fillStyle='#ffd166';x.font='14px sans-serif';x.fillText('5日线',12,16)}
+function draw(ks){let x=k.getContext('2d'),W=k.width,H=k.height;x.clearRect(0,0,W,H);if(!ks||!ks.length)return;
+ let a=ks.slice(-120),hi=Math.max(...a.map(v=>v[3])),lo=Math.min(...a.map(v=>v[4])),step=(W-70)/a.length;
+ let Y=p=>H-30-(p-lo)/((hi-lo)||1)*(H-60);
+ x.strokeStyle='#102a44';for(let i=0;i<5;i++){let y=30+i*(H-60)/4;x.beginPath();x.moveTo(50,y);x.lineTo(W-10,y);x.stroke();
+  x.fillStyle='#8fb8d8';x.font='15px sans-serif';x.fillText((hi-(hi-lo)*i/4).toFixed(2),2,y+5)}
+ a.forEach((v,i)=>{let px=55+i*step;x.strokeStyle=x.fillStyle=v[2]>=v[1]?'#ff3860':'#00e676';
+  x.beginPath();x.moveTo(px,Y(v[3]));x.lineTo(px,Y(v[4]));x.stroke();
+  x.fillRect(px-step*0.32,Math.min(Y(v[1]),Y(v[2])),step*0.64,Math.max(2,Math.abs(Y(v[1])-Y(v[2]))))});
+ [[5,'#ffd166',3],[10,'#00d9f5',1.6],[20,'#c084fc',1.6],[60,'#fb923c',1.6]].forEach(([n,col,w])=>{
+  x.strokeStyle=col;x.lineWidth=w;x.beginPath();let started=false;
+  a.forEach((v,i)=>{if(i<n-1)return;let ma=a.slice(i-n+1,i+1).reduce((s,z)=>s+z[2],0)/n;
+   let px=55+i*step;started?x.lineTo(px,Y(ma)):x.moveTo(px,Y(ma));started=true});x.stroke()});
+ x.font='bold 16px sans-serif';[['MA5','#ffd166'],['MA10','#00d9f5'],['MA20','#c084fc'],['MA60','#fb923c']].forEach((t,i)=>{x.fillStyle=t[1];x.fillText(t[0],60+i*70,20)});
+ let vx=vol.getContext('2d');vx.clearRect(0,0,vol.width,vol.height);
+ let vmax=Math.max(...a.map(v=>v[5]))||1;
+ a.forEach((v,i)=>{let px=55+i*step,h=v[5]/vmax*70;vx.fillStyle=v[2]>=v[1]?'#ff386088':'#00e67688';vx.fillRect(px-step*0.32,85-h,step*0.64,h)});
+ vx.fillStyle='#8fb8d8';vx.font='14px sans-serif';vx.fillText('成交量',55,14)}
 const newsHtml=list=>{let h=list.map(n=>`<div class=newsitem onclick="window.open('${n.url||'#'}')"><small>${n.source} · ${n.time}</small><br>${n.title}</div>`).join('');return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
-async function loadAll(){try{let d=await j('/api/board');status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒自动刷新';commTime.textContent='更新 '+d.updated;cryptoTime.textContent='更新 '+d.updated;newsCnTime.textContent='更新 '+d.updated;newsEnTime.textContent='更新 '+d.updated;
- strip.innerHTML=`<div><b>${d.emotion.score}</b>情绪分</div><div><b>${d.emotion.limitUp}</b>涨停强势</div><div><b>${d.pool.length}</b>异动入池</div><div><b>${d.updated}</b>更新(北京)</div>`;
- themes.innerHTML=(d.themes||[]).slice(0,3).map((t,i)=>`<div class=theme onclick="loadStock('${t.leader_code}')"><span class=rank>TOP ${i+1}</span> <span class="${cls(t.pct)}">${sgn(t.pct)}%</span><h3>${t.name}</h3><small>${t.count}只成分 · 成交额 ${(t.amount/1e8).toFixed(1)}亿</small><p>核心股 <b>${t.leader}</b> ${t.leader_code} <span class="${cls(t.leader_pct)}">${sgn(t.leader_pct)}%</span> ${t.leader_price}</p></div>`).join('')||'题材数据加载中…';
- emotion.innerHTML=`<div class=bar><i style="width:${d.emotion.score}%"></i></div>情绪分 <b style="font-size:28px;color:#00f5a0">${d.emotion.score}</b> · 涨停强势 ${d.emotion.limitUp}只<br><small>${d.emotion.note}</small>`;
- indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:22px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=300 height=44></canvas><small>${i.date||''} ${i.time||''} · 成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('')||'暂无指数数据';
- d.indices.forEach((it,n)=>{let c=document.getElementById('sp'+n);if(!c||!it.spark||it.spark.length<2)return;let x=c.getContext('2d'),a=it.spark,hi=Math.max(...a),lo=Math.min(...a);x.strokeStyle=it.pct>=0?'#ff3860':'#00e676';x.lineWidth=2;x.beginPath();a.forEach((v,i)=>{let px=i/(a.length-1)*296+2,py=40-(v-lo)/((hi-lo)||1)*36;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
- pool.innerHTML=d.pool.map(s=>`<li onclick="loadStock('${s.code}')">${s.name} ${s.code} <span class=up>${sgn(s.pct)}%</span> ${s.price} 成交额 ${(s.amount/1e8).toFixed(1)}亿</li>`).join('')||'<li>暂无强势异动</li>';
- limitup.innerHTML=d.limitup.map(s=>`<li onclick="loadStock('${s.code}')">${s.name} ${s.code} <span class=up>${sgn(s.pct)}%</span> ${s.price} 换手 ${s.turnover}%</li>`).join('')||'<li>暂无涨停强势股</li>';
+async function loadAll(){try{let d=await j('/api/board');
+ status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新';
+ [commTime,cryptoTime,newsCnTime,newsEnTime].forEach(e=>e.textContent='更新 '+d.updated);
+ strip.innerHTML=`<div><b>${d.emotion.score}</b>情绪分</div><div><b>${d.market_fusion??'—'}</b>方程融合</div><div><b>${d.emotion.limitUp}</b>涨停强势</div><div><b>${d.pool.length}</b>异动入池</div><div><b>${d.themes[0]?sgn(d.themes[0].pct)+'%':'—'}</b>最强题材</div><div><b>${d.updated}</b>更新(北京)</div>`;
+ radarData=d.market_eq||[];drawRadar();marketEq.innerHTML=eqHtml(radarData);
+ themes.innerHTML=(d.themes||[]).slice(0,3).map((t,i)=>`<div class=theme onclick="loadStock('${t.leader_code}')"><span style="color:#ffd166;font-weight:700">TOP ${i+1}</span> <span class="${cls(t.pct)}">${sgn(t.pct)}%</span><h3>${t.name}</h3><small>${t.count}只成分 · 成交额 ${(t.amount/1e8).toFixed(1)}亿</small><p>核心股 <b>${t.leader}</b> ${t.leader_code} <span class="${cls(t.leader_pct)}">${sgn(t.leader_pct)}%</span></p><small>热度衰减R ${t.decay_r??'—'} · 联动传染 ${t.contagion??'—'}</small></div>`).join('')||'题材加载中…';
+ themeAll.innerHTML='<table><tr><th>行业</th><th>涨幅</th><th>衰减R</th><th>传染</th><th>领涨</th></tr>'+(d.themes||[]).map(t=>`<tr class=click onclick="loadStock('${t.leader_code}')"><td>${t.name}</td><td class="${cls(t.pct)}">${sgn(t.pct)}%</td><td>${t.decay_r??'—'}</td><td>${t.contagion??'—'}</td><td>${t.leader}</td></tr>`).join('')+'</table>';
+ emotion.innerHTML=`<div class=bar style="height:14px"><i style="width:${d.emotion.score}%"></i></div><p>情绪分 <b style="font-size:30px;color:#00f5a0">${d.emotion.score}</b> · 涨停强势 ${d.emotion.limitUp}只 · <small>${d.emotion.note}</small></p>`;
+ indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:24px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=320 height=48></canvas><small>${i.date||''} ${i.time||''} · 成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('');
+ d.indices.forEach((it,n)=>{let c=document.getElementById('sp'+n);if(!c||!it.spark||it.spark.length<2)return;let x=c.getContext('2d'),a=it.spark,hi=Math.max(...a),lo=Math.min(...a);x.strokeStyle=it.pct>=0?'#ff3860':'#00e676';x.lineWidth=2;x.beginPath();a.forEach((v,i)=>{let px=i/(a.length-1)*314+3,py=43-(v-lo)/((hi-lo)||1)*38;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
+ poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
+  +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
+ limitup.innerHTML='<table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
  newsCn.innerHTML=newsHtml(d.news_cn);newsEn.innerHTML=newsHtml(d.news_en);
- cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
+ cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.slice(0,18).map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
  }catch(e){status.textContent='数据加载失败，自动重试中';setTimeout(loadAll,5000)}}
-loadStock();loadAll();setInterval(loadAll,15000);setInterval(()=>loadStock(),10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadAll();loadStock()}});window.addEventListener('focus',()=>{loadAll();loadStock()});
-</script></html>"""
+loadStock();loadAll();setInterval(loadAll,15000);setInterval(()=>loadStock(),10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadAll();loadStock()}});
+window.addEventListener('focus',()=>{loadAll();loadStock()});
+</script></html>
+"""
 
 class H(BaseHTTPRequestHandler):
     def sendj(self, obj, code=200):
@@ -297,7 +428,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-4-realtime"})
+                self.sendj({"ok": True, "version": "full-public-5-pro"})
             elif u.path == "/api/search":
                 self.sendj({"results": search_stocks(q.get("q", [""])[0])})
             elif u.path == "/api/stock":
@@ -309,7 +440,8 @@ class H(BaseHTTPRequestHandler):
                     kl = klines_sina(c); src = "新浪行情"
                 except Exception:
                     kl = klines_yahoo(c); src = "Yahoo行情"
-                self.sendj({"code": c, "source": src, "klines": kl[-250:], **quote})
+                eq = equations(quote["pct"], 0, quote["amount"], kl, quote)
+                self.sendj({"code": c, "source": src, "klines": kl[-250:], "eq": eq, **quote})
             elif u.path == "/api/board":
                 idx = sina_quote(["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"])
                 indices = [idx[k] for k in ["sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000016"] if k in idx]
@@ -328,13 +460,38 @@ class H(BaseHTTPRequestHandler):
                     f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
                     f_themes = ex.submit(safe, themes, [])
                     pool, limit = f_pool.result(); news_cn = f_cn.result(); news_en = f_en.result()
-                    cal = f_cal.result(); comm = f_comm.result(); crypto = f_crypto.result()
                     theme_list = f_themes.result()
+                    # equation fusion for pool (parallel klines, cached)
+                    pool_quotes = {}
+                    try: pool_quotes = sina_quote([sym(x["code"]) for x in pool])
+                    except Exception: pass
+                    def enrich(it):
+                        try:
+                            kl = klines_sina(it["code"], 120)
+                            q = pool_quotes.get(sym(it["code"]))
+                            eq = equations(it["pct"], it["turnover"], it["amount"], kl, q, theme_list[0]["pct"] if theme_list else 0)
+                            it["eq"] = eq["fusion"]; it["factors"] = eq["factors"]; it["ind"] = eq["indicators"]
+                        except Exception:
+                            it["eq"] = 50; it["factors"] = []; it["ind"] = {}
+                        return it
+                    with ThreadPoolExecutor(max_workers=20) as ex2:
+                        pool = list(ex2.map(enrich, pool))
+                    pool.sort(key=lambda x: x.get("eq", 0), reverse=True)
+                    for t in theme_list:
+                        t["decay_r"] = clamp(50 + t["pct"] * 9 - max(0, t["leader_pct"] - 9) * 4)
+                        t["contagion"] = clamp(45 + t["pct"] * 8 + min(t["count"], 60) * 0.3)
+                    market_eq = []
+                    if pool and pool[0].get("factors"):
+                        for i, name in enumerate(EQ_NAMES):
+                            vals = [x["factors"][i]["score"] for x in pool if x.get("factors")]
+                            market_eq.append({"name": name, "score": round(sum(vals)/len(vals),1) if vals else 50})
+                    market_fusion = round(sum(x["score"] for x in market_eq)/len(market_eq),1) if market_eq else 50
+                    cal = f_cal.result(); comm = f_comm.result(); crypto = f_crypto.result()
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
                 self.sendj({"indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
-                            "emotion": {"limitUp": len(limit), "score": score,
+                            "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
                                         "note": "按涨幅榜前100强势样本估算"},
                             "updated": bj()})
             else:
