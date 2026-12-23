@@ -163,7 +163,7 @@ _HEAVY = ["国务院","中央政治局","中央经济工作会议","中国人民
 "Federal Reserve","Fed ","rate cut","rate hike","interest rate","inflation","CPI","PCE","jobs report","unemployment","tariff","sanction","recession","OPEC","war ","missile","nuclear"]
 _IMPORTANT = ["回购","分红","中标","订单","增持","减持","业绩","净利润","营收","半导体","人工智能","机器人","低空经济","创新药","房地产","消费","出口","进口","PMI","GDP","社融","信贷","ETF","北向资金","主力资金","成交额","IPO","上市","监管","处罚","收购","并购","股权转让","重大合同","投产","产能","涨价","降价","涨停","跌停","新高","新低","突破","获批","临床","芯片","算力","新能源","光伏","锂电","汽车销量","交付量",
 "earnings","Nvidia","Apple","Tesla","Microsoft","Amazon","Alphabet","Meta","S&P","Nasdaq","Dow Jones","Treasury yield","oil price","gold price","China","Trump","Powell","ECB","Bank of Japan","stock market","shares surge","shares fall","beat estimates","misses estimates"]
-_SRC_W = {"财联社":14,"第一财经":12,"证券时报":12,"上海证券报":12,"财新":12,"东方财富":8,"新浪财经":6,"彭博":14,"路透":14,"华尔街日报":13,"CNBC":10,"金融时报":11,"MarketWatch":9}
+_SRC_W = {"财联社":14,"第一财经":12,"证券时报":12,"上海证券报":12,"财新":12,"东方财富":8,"新浪财经":6,"全网热点":5,"彭博":14,"路透":14,"华尔街日报":13,"CNBC":10,"金融时报":11,"MarketWatch":9}
 def _grade_news(out):
     import re as _re, datetime as _dt
     now = _dt.datetime.now()
@@ -197,6 +197,33 @@ def _grade_sort(out):
     out.sort(key=lambda x: x.get("time",""), reverse=True)
     _grade_news(out)
     return out
+# allnet.hot：只挑财经/科技/政策进国内栏，娱乐游戏购物明星全过滤
+_HOT_KEEP = ["股","财经","金融","银行","央行","证监会","政策","国务院","财政","税收","关税","贸易","经济","GDP","CPI","PMI","利率","汇率","人民币","基金","债券","期货","黄金","原油","新能源","半导体","芯片","人工智能","AI","机器人","科技","互联网","手机","汽车","电动车","华为","小米","比亚迪","宁德","算力","数据","网络安全","航天","卫星","医药","医保","房地产","楼市","就业","消费","出口","进口","制造业","工业","能源","电力","光伏","锂电","储能","低空","无人机","量子","5G","6G"]
+_HOT_DROP = ["娱乐","游戏","购物","明星","综艺","电影","电视剧","偶像","粉丝","演唱会","直播带货","秒杀","优惠券","抽奖","美食","旅游","景点","网红","八卦","恋情","离婚","结婚","怀孕","选秀","电竞","手游","皮肤","主播","短剧","小说","漫画","动漫","体育","足球","篮球","比赛","冠军","球员","球队","时尚","美妆","穿搭","减肥","养生","星座","运势","宠物","搞笑","段子"]
+def _allnet_hot():
+    out = []
+    try:
+        html = raw("https://allnet.hot/", 600, "utf-8", "https://allnet.hot/")
+        import re as _re
+        seen = set()
+        for m in _re.finditer(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', html, _re.S):
+            url, title = m.group(1), _clean_text(m.group(2))
+            if not (8 <= len(title) <= 90) or title in seen:
+                continue
+            if any(k in title for k in _HOT_DROP):
+                continue
+            if any(k in title for k in FOREIGN_MARKERS):
+                continue
+            if not any(k in title for k in _HOT_KEEP):
+                continue
+            seen.add(title)
+            out.append({"source": "全网热点", "time": bjfull()[5:16], "title": title,
+                        "content": title, "url": url if url.startswith("http") else "https://allnet.hot" + url})
+            if len(out) >= 10:
+                break
+    except Exception:
+        pass
+    return out
 def domestic_news():
     d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=50&page=1", 15)
     out = []
@@ -207,9 +234,11 @@ def domestic_news():
             continue
         out.append({"source": "新浪财经", "time": time.strftime("%m-%d %H:%M", time.gmtime(int(x.get("ctime", 0)) + 28800)),
                     "title": title, "content": content or title, "url": x.get("url", "")})
-        if len(out) >= 30:
+        if len(out) >= 24:
             break
-    return _grade_sort(out)
+    seen = {x["title"] for x in out}
+    out += [x for x in _allnet_hot() if x["title"] not in seen]
+    return _grade_sort(out[:30])
 
 def _sina_foreign():
     """新浪滚动里含华尔街/美股/美联储等的条目归国外栏，不进国内栏。"""
@@ -825,7 +854,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v24-news-noleak';
+const CACHE='jiheng-shell-v25-allnet-filter';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -903,7 +932,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-24-news-noleak", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-25-allnet-filter", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
