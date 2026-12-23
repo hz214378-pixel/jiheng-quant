@@ -884,13 +884,12 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .topticker{display:flex;align-items:center;gap:10px;padding:9px 14px;margin:0;border-bottom:1px solid #17507e66;background:#04101f99;cursor:pointer;font-size:13.5px}.topticker .ticklabel{flex:none;color:#ff3860;font-weight:800;letter-spacing:.05em}.topticker .ticker-mask{flex:1;min-width:0;overflow:hidden;white-space:nowrap}.topticker .ticker-in{animation-duration:70s}.topticker:active .ticker-in{animation-play-state:paused}.ticker{overflow:hidden;white-space:nowrap;padding:12px 2px;margin-bottom:14px;border-bottom:1px solid #17507e66;font-size:14px}.ticker-in{display:inline-block;animation:tickmove 30s linear infinite}.ticker:active .ticker-in{animation-play-state:paused}@keyframes tickmove{from{transform:translateX(0)}to{transform:translateX(-50%)}}.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
-<div id=newsTicker class=topticker onclick="showSecByName('重要新闻')" title="点击看重要新闻"><span class=ticklabel>⚡快讯</span><div class=ticker-mask><div id=newsTickerIn class=ticker-in>重要快讯加载中…</div></div><span style="flex:none;color:#7d9db8">›</span></div>
+<div id=newsTicker class=topticker style="display:none" onclick="showSecByName('财经日历')" title="点击看财经日历"><span class=ticklabel>📢重要数据</span><div class=ticker-mask><div id=newsTickerIn class=ticker-in></div></div><span style="flex:none;color:#7d9db8">›</span></div>
 <div id=installTip></div>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
 <main class=grid>
-<section class="card wide" data-sec="大盘总览"><h2>大盘总览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2><div id=dataTicker class=ticker style="display:none"></div>
-<div id=cockpitTop style="margin-bottom:14px">🧭 市场驾驶舱加载中…</div><div class=strip id=strip><div>加载中…</div></div>
+<section class="card wide" data-sec="大盘总览"><h2>大盘总览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2><div id=cockpitTop style="margin-bottom:14px">🧭 市场驾驶舱加载中…</div><div class=strip id=strip><div>加载中…</div></div>
 <div class=radarwrap><canvas id=radar width=420 height=420></canvas>
 <div style="flex:1;min-width:260px"><h2 style="font-size:17px">🧮 市场方程式融合 · 10模型因子</h2><div id=marketEq>加载中…</div>
 <small>资金流连续性/趋势破位/盘口有效成交/量价耦合/筹码记忆/压力振荡/板块传染/边界分离/热度衰减/胜率演化，真实行情算分。</small></div></div>
@@ -902,7 +901,6 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <div class=cockpit>
 <div class="panel w2"><h3>上证指数分时</h3><canvas id=idxBig width=700 height=220 style="height:180px"></canvas><div id=idxBigTxt></div></div>
 <div class=panel><h3>板块热点</h3><div class=heat id=heat>加载中…</div></div>
-<div class=panel><h3>7×24 快讯</h3><div id=flash style="font-size:13px;line-height:1.6">加载中…</div></div>
 <div class="panel w2"><h3>资金流向曲线 <small>上证5分钟量价估算(亿)</small></h3><canvas id=fundC width=700 height=200 style="height:160px"></canvas></div>
 <div class=panel><h3>主力净流入估算</h3><div id=mainInflow style="font-size:34px">—</div><small>选股池成交额方向估算，非官方主力数据</small><div id=emotionMini></div></div>
 <div class=panel><h3>美债收益率</h3><div id=treasury>加载中…</div></div>
@@ -935,7 +933,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class="card wide" data-sec="夜盘联动"><h2>🌙 夜盘联动 <small id=nightTime></small></h2><div id=nightLink>加载中…</div></section>
 <section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻</h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
 
-<section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=calTicker class=ticker style="display:none"></div><div id=cal>加载中…</div></section>
+<section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
 <section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
 <section class="card third" data-sec="虚拟资产"><h2>虚拟资产 <small id=cryptoTime></small></h2><div id=crypto>加载中…</div><small>虚拟资产波动大，风险自担。</small></section>
 <section class="card wide" data-sec="情绪周期"><h2>情绪周期 <small>涨停强势 · 情绪分 · 方程式融合</small></h2><div id=emotionCycle>加载中…</div><div id=cycleEq style="margin-top:14px"></div></section>
@@ -1056,12 +1054,6 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
   +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code} · ${s.board||''}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
- try{let _top=[...(d.news_cn||[]),...(d.news_en||[])].filter(n=>(n.level||1)>=2).slice(0,12);
-  if(_top.length<4)_top=[...(d.news_cn||[]).slice(0,6),...(d.news_en||[]).slice(0,4)];
-  let _th=_top.map(n=>n.title).join('|');
-  if(_th&&_th!=window._tickHash){window._tickHash=_th;
-   let _seg=_top.map(n=>`<span class="grade g${n.level||1}">${esc(n.grade||'')}</span> <b>${esc(n.title)}</b> <small style="color:#7d9db8">${esc(n.source||'')} ${esc((n.time||'').slice(5,16))}</small>`).join('　　｜　　')+'　　｜　　';
-   newsTickerIn.innerHTML=_seg+_seg;}}catch(e){}
  let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
  cal.innerHTML='<table><tr><th>事件</th><th>公布时间(北京)</th><th>重要</th><th>公布/预期/前值</th></tr>'+[...d.calendar].slice(-24).reverse().map(e=>`<tr><td>${e.country} ${esc(e.title)}</td><td>${e.bj_date||e.date} ${e.bj_time||e.time}</td><td>${e.impact}</td><td>${e.actual?'<b style="color:#00f5a0">'+esc(e.actual)+'</b>':'待公布'} / ${esc(e.forecast||'—')} / ${esc(e.previous||'—')}</td></tr>`).join('')+'</table><small>含本周历史记录，公布值留档可查</small>';
  try{let _nowBj=new Date(Date.now()+8*3600e3);
@@ -1072,7 +1064,8 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
   let html=ev.length?'<div class=ticker-in>'+(ev.map(e=>{let act=e.actual?`<b style="color:#00f5a0">公布 ${esc(e.actual)}</b>`:'<b style="color:#ffb020">待公布</b>';
     let dir='';if(e.actual&&e.forecast){let a=parseFloat(e.actual),f=parseFloat(e.forecast);if(!isNaN(a)&&!isNaN(f))dir=a>f?' <span style="color:#ff3860">超预期</span>':a<f?' <span style="color:#00e676">不及预期</span>':' <span>符合预期</span>'}
     return `📢 <b>${esc(e.country)} ${esc(e.title)}</b> 北京时间 ${e.bj_time} 公布 · 前值 ${esc(e.previous||'—')} · 预期 ${esc(e.forecast||'—')} · ${act}${dir}`}).join('　　｜　　')+'　　｜　　').repeat(2)+'</div>':'';
-  [dataTicker,calTicker].forEach(el=>{el.innerHTML=html;el.style.display=ev.length?'block':'none'});}catch(e){}
+  let _nt=document.getElementById('newsTicker'),_nti=document.getElementById('newsTickerIn');
+  if(ev.length){_nti.innerHTML=html.replace(/^<div class=ticker-in>/,'').replace(/<\/div>$/,'');_nt.style.display='flex'}else{_nt.style.display='none'}}catch(e){}
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
 
  try{let mf=d.money_flow||{};moneyTime.textContent='更新 北京时间 '+d.updated;
@@ -1130,7 +1123,6 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
    a.forEach((v,i)=>{let px=i/(a.length-1)*680+10,py=200-(v-lo)/((hi-lo)||1)*180;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
    idxBigTxt.innerHTML=`<b class="${cls(sh.pct)}" style="font-size:26px">${sh.price} ${sgn(sh.pct)}%</b> <small>${sh.date} ${sh.time}</small>`}
   heat.innerHTML=(d.themes||[]).slice(0,8).map(t=>`<div onclick="loadStock('${t.leader_code}')" style="background:${t.pct>=0?'#ff386033':'#00e67622'};border:1px solid ${t.pct>=0?'#ff3860':'#00e676'}">${t.name}<br><b class="${cls(t.pct)}">${sgn(t.pct)}%</b></div>`).join('');
-  flash.innerHTML=(d.news_cn||[]).slice(0,7).map((n,i)=>`<div style="padding:5px 0;border-bottom:1px solid #102a44;cursor:pointer" onclick="openNews('cn',${i})"><small>${esc(n.time)}</small> ${esc(n.title)}</div>`).join('');
   if(d.fund_curve&&d.fund_curve.length>1){let c=fundC,x=c.getContext('2d'),a=d.fund_curve,hi=Math.max(...a,0),lo=Math.min(...a,0);
    x.clearRect(0,0,700,200);x.strokeStyle='#00d9f5';x.lineWidth=2.5;x.beginPath();
    a.forEach((v,i)=>{let px=i/(a.length-1)*680+10,py=180-(v-lo)/((hi-lo)||1)*160;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
@@ -1195,7 +1187,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v40-top-news-ticker';
+const CACHE='jiheng-shell-v41-single-data-ticker';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1273,7 +1265,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-40-top-news-ticker", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-41-single-data-ticker", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
