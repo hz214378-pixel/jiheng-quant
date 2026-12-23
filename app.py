@@ -846,9 +846,6 @@ nav button{background:#071426;border:1px solid #1e4d7a;white-space:nowrap}nav bu
 .card h2{margin:0 0 18px;letter-spacing:.02em;font-size:19px;color:#7ee7ff}.card h2 small{color:#8fb8d8;font-size:12px}
 .up{color:#ff3860}.down{color:#00e676}small{color:#8fb8d8}.hide{display:none!important}
 canvas{width:100%}#k{height:320px}.spark{height:48px}
-.strip{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px}
-.strip div{background:#020a14;border:1px solid #14532d;border-radius:14px;padding:12px;text-align:center}
-.strip b{font-size:26px;color:#00f5a0;display:block}
 .themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .theme{background:#020a14;border:1px solid #0e7490;border-radius:16px;padding:14px;cursor:pointer}
 .theme:hover{border-color:#00f5a0}.theme h3{margin:6px 0;font-size:20px}
@@ -871,8 +868,8 @@ td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:h
 .radarwrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 #radar{width:210px;height:210px}
 footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
-@media(max-width:900px){.card,.third{grid-column:span 12}.strip{grid-template-columns:repeat(3,1fr)}nav{top:70px}}
-@media(max-width:520px){.strip{grid-template-columns:repeat(2,1fr)}.grid{padding:16px 12px 28px;gap:18px}.card{padding:18px 16px}table{font-size:13px}.eqrow span{width:92px}}
+@media(max-width:900px){.card,.third{grid-column:span 12}nav{top:70px}}
+@media(max-width:520px){.grid{padding:16px 12px 28px;gap:18px}.card{padding:18px 16px}table{font-size:13px}.eqrow span{width:92px}}
 .cockpit{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
 .panel{background:#020a14;border:1px solid #17507e;border-radius:14px;padding:18px;line-height:1.7;min-height:180px;overflow:hidden}
 .panel h3{margin:0 0 14px;letter-spacing:.02em;font-size:15px;color:#7ee7ff}
@@ -889,7 +886,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
 <main class=grid>
-<section class="card wide" data-sec="大盘总览"><h2>大盘总览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2><div id=cockpitTop style="margin-bottom:14px">🧭 市场驾驶舱加载中…</div><div class=strip id=strip><div>加载中…</div></div>
+<section class="card wide" data-sec="大盘总览"><h2>大盘总览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2><div id=cockpitTop style="margin-bottom:22px">🧭 市场驾驶舱加载中…</div>
 <div class=radarwrap><canvas id=radar width=420 height=420></canvas>
 <div style="flex:1;min-width:260px"><h2 style="font-size:17px">🧮 市场方程式融合 · 10模型因子</h2><div id=marketEq>加载中…</div>
 <small>资金流连续性/趋势破位/盘口有效成交/量价耦合/筹码记忆/压力振荡/板块传染/边界分离/热度衰减/胜率演化，真实行情算分。</small></div></div>
@@ -1026,9 +1023,8 @@ document.querySelectorAll('.news-scroll').forEach(box=>{
  })();
 });
 let _loading=false,_newsHash='';function renderBoard(d){try{
- status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新 · 题材 '+(d.freshness?d.freshness.themes:'')+' · 涨停 '+(d.freshness?d.freshness.limitup:'');
+ status.textContent='北京时间 '+d.updated;
  [commTime,cryptoTime].forEach(e=>e.textContent='更新 '+d.updated);const _newsSync='更新 北京时间 '+d.updated;newsCnTime.textContent=_newsSync;newsEnTime.textContent=_newsSync;
- strip.innerHTML=`<div><b>${d.emotion.score}</b>情绪分</div><div><b>${d.market_fusion??'—'}</b>方程融合</div><div><b>${d.emotion.limitUp}</b>涨停强势</div><div><b>${d.pool.length}</b>异动入池</div><div><b>${d.themes[0]?sgn(d.themes[0].pct)+'%':'—'}</b>最强题材</div><div><b>${d.updated}</b>更新(北京)</div>`;
  radarData=d.market_eq||[];drawRadar();marketEq.innerHTML=eqHtml(radarData);
  themes.innerHTML=(d.themes||[]).slice(0,3).map((t,i)=>`<div class=theme onclick="loadStock('${t.leader_code}')"><span style="color:#ffd166;font-weight:700">TOP ${i+1}</span> <span class="${cls(t.pct)}">${sgn(t.pct)}%</span><h3>${t.name}</h3><small>${t.count}只成分 · 成交额 ${(t.amount/1e8).toFixed(1)}亿</small><p>核心股 <b>${t.leader}</b> ${t.leader_code} <span class="${cls(t.leader_pct)}">${sgn(t.leader_pct)}%</span></p><small>热度衰减R ${t.decay_r??'—'} · 联动传染 ${t.contagion??'—'}</small></div>`).join('')||'题材加载中…';
  themeAll.innerHTML='<small>数据 '+(d.freshness?d.freshness.themes:d.updated)+' 北京时间</small><table><tr><th>行业</th><th>涨幅</th><th>衰减R</th><th>传染</th><th>领涨</th></tr>'+(d.themes||[]).map(t=>`<tr class=click onclick="loadStock('${t.leader_code}')"><td>${t.name}</td><td class="${cls(t.pct)}">${sgn(t.pct)}%</td><td>${t.decay_r??'—'}</td><td>${t.contagion??'—'}</td><td>${t.leader}</td></tr>`).join('')+'</table>';
@@ -1187,7 +1183,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v41-single-data-ticker';
+const CACHE='jiheng-shell-v42-clean-top';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1265,7 +1261,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-41-single-data-ticker", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-42-clean-top", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
