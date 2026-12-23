@@ -149,7 +149,7 @@ def index_spark(symbol):
     d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=5&ma=no&datalen=60", 15)
     return [float(x["close"]) for x in d]
 
-FOREIGN_MARKERS = ["美联储","鲍威尔","特朗普","美股","纳斯达克","道琼斯","标普","纽约股市","纽约尾盘","华尔街日报","比特币","以太坊","欧洲央行","日本央行","英国央行","韩国股市","日经","恒生指数","港股","以色列","伊朗","乌克兰","俄罗斯","中东","美国总统","美国财政部","美国商务部","白宫","欧盟","英国首相","日本首相"]
+FOREIGN_MARKERS = ["美联储","鲍威尔","特朗普","美股","纳斯达克","道琼斯","标普","纽约股市","纽约尾盘","华尔街","纳指","道指","美债","美国CPI","美国非农","非农数据","彭博","路透","CNBC","Bloomberg","Reuters","美国股市","美元指数","比特币","以太坊","欧洲央行","日本央行","英国央行","韩国股市","日经","恒生指数","港股","以色列","伊朗","乌克兰","俄罗斯","中东","美国总统","美国财政部","美国商务部","白宫","欧盟","英国首相","日本首相"]
 def _clean_text(t):
     import re as _re, html as _html
     t = _re.sub(r"<[^>]+>", " ", t or "")
@@ -163,7 +163,7 @@ _HEAVY = ["国务院","中央政治局","中央经济工作会议","中国人民
 "Federal Reserve","Fed ","rate cut","rate hike","interest rate","inflation","CPI","PCE","jobs report","unemployment","tariff","sanction","recession","OPEC","war ","missile","nuclear"]
 _IMPORTANT = ["回购","分红","中标","订单","增持","减持","业绩","净利润","营收","半导体","人工智能","机器人","低空经济","创新药","房地产","消费","出口","进口","PMI","GDP","社融","信贷","ETF","北向资金","主力资金","成交额","IPO","上市","监管","处罚","收购","并购","股权转让","重大合同","投产","产能","涨价","降价","涨停","跌停","新高","新低","突破","获批","临床","芯片","算力","新能源","光伏","锂电","汽车销量","交付量",
 "earnings","Nvidia","Apple","Tesla","Microsoft","Amazon","Alphabet","Meta","S&P","Nasdaq","Dow Jones","Treasury yield","oil price","gold price","China","Trump","Powell","ECB","Bank of Japan","stock market","shares surge","shares fall","beat estimates","misses estimates"]
-_SRC_W = {"财联社":14,"第一财经":12,"证券时报":12,"上海证券报":12,"财新":12,"华尔街见闻":10,"东方财富":8,"新浪财经":6,"彭博":14,"路透":14,"华尔街日报":13,"CNBC":10,"金融时报":11,"MarketWatch":9}
+_SRC_W = {"财联社":14,"第一财经":12,"证券时报":12,"上海证券报":12,"财新":12,"东方财富":8,"新浪财经":6,"彭博":14,"路透":14,"华尔街日报":13,"CNBC":10,"金融时报":11,"MarketWatch":9}
 def _grade_news(out):
     import re as _re, datetime as _dt
     now = _dt.datetime.now()
@@ -203,7 +203,7 @@ def domestic_news():
     for x in d["result"]["data"]:
         title = _clean_text(x.get("title", ""))
         content = _clean_text(x.get("intro") or x.get("summary") or x.get("content") or "")
-        if not title or any(m in title for m in FOREIGN_MARKERS):
+        if not title or any(m in (title + content) for m in FOREIGN_MARKERS):
             continue
         out.append({"source": "新浪财经", "time": time.strftime("%m-%d %H:%M", time.gmtime(int(x.get("ctime", 0)) + 28800)),
                     "title": title, "content": content or title, "url": x.get("url", "")})
@@ -211,6 +211,22 @@ def domestic_news():
             break
     return _grade_sort(out)
 
+def _sina_foreign():
+    """新浪滚动里含华尔街/美股/美联储等的条目归国外栏，不进国内栏。"""
+    out = []
+    try:
+        d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=50&page=1", 15)
+        for x in d["result"]["data"]:
+            title = _clean_text(x.get("title", ""))
+            content = _clean_text(x.get("intro") or x.get("summary") or x.get("content") or "")
+            if title and any(m in title for m in FOREIGN_MARKERS):
+                out.append({"source": "新浪财经", "time": time.strftime("%m-%d %H:%M", time.gmtime(int(x.get("ctime", 0)) + 28800)),
+                            "title": title, "content": content or title, "url": x.get("url", "")})
+            if len(out) >= 10:
+                break
+    except Exception:
+        pass
+    return out
 RSS = [("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"),
        ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories"),
        ("金融时报", "https://www.ft.com/rss/home")]
@@ -236,6 +252,8 @@ def foreign_news():
                     break
         except Exception:
             continue
+    seen = {x["title"] for x in out}
+    out += [x for x in _sina_foreign() if x["title"] not in seen]
     return _grade_sort(out[:30])
 
 def calendar():
@@ -807,7 +825,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v23-news-clean';
+const CACHE='jiheng-shell-v24-news-noleak';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -885,7 +903,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-23-news-clean", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-24-news-noleak", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
