@@ -331,6 +331,87 @@ def assets(items):
         return list(ex.map(one, items))
 
 
+# ---- 资金风向 / 风险雷达 (东方财富数据中心公开接口) ----
+def _dc(report, columns, sort, sort_type=-1, size=10, filt=None, ttl=300):
+    import urllib.parse as _up
+    q = {"reportName": report, "columns": columns, "pageNumber": 1, "pageSize": size,
+         "sortColumns": sort, "sortTypes": sort_type}
+    if filt: q["filter"] = filt
+    u = "https://datacenter-web.eastmoney.com/api/data/v1/get?" + _up.urlencode(q)
+    d = jget(u, ttl, "https://data.eastmoney.com/")
+    return ((d.get("result") or {}).get("data") or [])
+def money_flow_bundle():
+    out = {"source": "东方财富数据中心/互联互通公开接口", "updated": bjfull(), "lhb": [], "margin": None, "south": None, "north_note": "北向/南向净买额盘中披露已停止，以盘后公布为准，暂无可靠实时数据不展示估算"}
+    try:
+        rows = _dc("RPTA_RZRQ_LSHJ", "DIM_DATE,RZYE,RZMRE,RZCHE,RZJME,RQYE", "DIM_DATE", -1, 1)
+        if rows:
+            r = rows[0]
+            out["margin"] = {"date": str(r.get("DIM_DATE",""))[:10],
+                             "rzye": round((r.get("RZYE") or 0)/1e8, 1),
+                             "rzmre": round((r.get("RZMRE") or 0)/1e8, 1),
+                             "rzche": round((r.get("RZCHE") or 0)/1e8, 1),
+                             "rzjme": round((r.get("RZJME") or 0)/1e8, 1) if r.get("RZJME") is not None else None}
+    except Exception:
+        pass
+    try:
+        rows = _dc("RPT_DAILYBILLBOARD_DETAILSNEW",
+                   "TRADE_DATE,SECURITY_CODE,SECURITY_NAME_ABBR,CLOSE_PRICE,CHANGE_RATE,BILLBOARD_BUY_AMT,BILLBOARD_SELL_AMT,EXPLANATION",
+                   "TRADE_DATE", -1, 80)
+        if rows:
+            latest = str(rows[0].get("TRADE_DATE",""))[:10]
+            rows = [r for r in rows if str(r.get("TRADE_DATE",""))[:10] == latest]
+            for r in rows:
+                r["_net"] = ((r.get("BILLBOARD_BUY_AMT") or 0) - (r.get("BILLBOARD_SELL_AMT") or 0)) / 1e8
+            _best = {}
+            for r in rows:
+                c = r.get("SECURITY_CODE")
+                if c not in _best or abs(r["_net"]) > abs(_best[c]["_net"]): _best[c] = r
+            rows = sorted(_best.values(), key=lambda x: x["_net"], reverse=True)
+            pick = rows[:6] + [r for r in rows[-4:] if r not in rows[:6]]
+            out["lhb_date"] = latest
+            out["lhb"] = [{"code": r.get("SECURITY_CODE"), "name": r.get("SECURITY_NAME_ABBR"),
+                           "pct": round(r.get("CHANGE_RATE") or 0, 2), "net": round(r["_net"], 2),
+                           "reason": (r.get("EXPLANATION") or "")[:40]} for r in pick]
+    except Exception:
+        pass
+    return out
+def risk_bundle():
+    import datetime as _dt
+    out = {"source": "东方财富数据中心公开接口", "updated": bjfull(), "lift": [], "predict": []}
+    today = bjdate()
+    end = (_dt.date.fromisoformat(today) + _dt.timedelta(days=14)).isoformat()
+    try:
+        rows = _dc("RPT_LIFT_STAGE",
+                   "SECURITY_CODE,SECURITY_NAME_ABBR,FREE_DATE,LIFT_MARKET_CAP,FREE_RATIO,FREE_SHARES_TYPE",
+                   "FREE_DATE", 1, 200, filt=f"(FREE_DATE>='{today}')(FREE_DATE<='{end}')")
+        rows.sort(key=lambda r: r.get("LIFT_MARKET_CAP") or 0, reverse=True)
+        out["lift"] = [{"code": r.get("SECURITY_CODE"), "name": r.get("SECURITY_NAME_ABBR"),
+                        "date": str(r.get("FREE_DATE",""))[:10],
+                        "cap": round((r.get("LIFT_MARKET_CAP") or 0)/10000, 2),
+                        "ratio": round((r.get("FREE_RATIO") or 0)*100, 2),
+                        "type": r.get("FREE_SHARES_TYPE") or "",
+                        "level": "高" if (r.get("FREE_RATIO") or 0) > 0.2 else "中" if (r.get("FREE_RATIO") or 0) > 0.05 else "低"}
+                       for r in rows[:10]]
+    except Exception:
+        pass
+    try:
+        rows = _dc("RPT_PUBLIC_OP_NEWPREDICT",
+                   "SECURITY_CODE,SECURITY_NAME_ABBR,NOTICE_DATE,PREDICT_TYPE,ADD_AMP_LOWER,ADD_AMP_UPPER,PREDICT_CONTENT",
+                   "NOTICE_DATE", -1, 200)
+        bad = []
+        for r in rows:
+            t = r.get("PREDICT_TYPE") or ""
+            if any(k in t for k in ["预亏","首亏","续亏","预减","略减"]) or (r.get("ADD_AMP_UPPER") is not None and r["ADD_AMP_UPPER"] < 0):
+                bad.append(r)
+        _seen = set(); bad = [r for r in bad if not (r.get("SECURITY_CODE") in _seen or _seen.add(r.get("SECURITY_CODE")))]
+        out["predict"] = [{"code": r.get("SECURITY_CODE"), "name": r.get("SECURITY_NAME_ABBR"),
+                           "date": str(r.get("NOTICE_DATE",""))[:10], "type": r.get("PREDICT_TYPE") or "业绩预警",
+                           "amp": [r.get("ADD_AMP_LOWER"), r.get("ADD_AMP_UPPER")],
+                           "level": "高" if any(k in (r.get("PREDICT_TYPE") or "") for k in ["预亏","首亏","续亏"]) else "中"}
+                          for r in bad[:10]]
+    except Exception:
+        pass
+    return out
 # ---- AKShare 数据层 (akfamily/akshare, MIT) ----
 # 审计结论: 上游为 MIT 开源财经数据接口库(~950接口,东财/新浪/同花顺等公开源聚合)。
 # 完整库依赖 pandas/lxml/curl_cffi/mini-racer 等重型包, 装进 Render 免费档会显著
@@ -659,6 +740,8 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class=card data-sec="题材涨停"><h2>题材涨停 · 涨停强势股</h2><div id=limitup>加载中…</div></section>
 <section class=card data-sec="题材涨停"><h2>行业题材全景 <small>热度衰减R · 联动传染</small></h2><div id=themeAll>加载中…</div></section>
 
+<section class="card wide" data-sec="资金风向"><h2>💰 资金风向 <small id=moneyTime></small></h2><div id=moneyFlow>加载中…</div></section>
+<section class="card wide" data-sec="风险雷达"><h2>⚠ 风险雷达 <small id=riskTime></small></h2><div id=riskRadar>加载中…</div></section>
 <section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻</h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
 
 <section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
@@ -671,7 +754,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 </main><div id=reader onclick="if(event.target==this)this.style.display='none'"><div class=box><button onclick="reader.style.display='none'">关闭 ✕</button><small id=readerMeta></small><h2 id=readerTitle></h2><div id=readerBody></div></div></div>
 <footer>玑衡 JIHENG Quant 公开终端 · 数据源 AKShare数据层(新浪)/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
 <script>
-const secs=['大盘总览','行情K线·个股','选股池','情绪周期','题材涨停','重要新闻','VIP消息','财经日历','大宗商品','虚拟资产','全栈数据','策略蒸馏'];
+const secs=['大盘总览','行情K线·个股','选股池','情绪周期','题材涨停','资金风向','风险雷达','重要新闻','VIP消息','财经日历','大宗商品','虚拟资产','全栈数据','策略蒸馏'];
 let _fs=+localStorage.getItem('jiheng-font')||16;document.documentElement.style.fontSize=_fs+'px';
 function fontSize(d){_fs=Math.min(22,Math.max(13,_fs+d));document.documentElement.style.fontSize=_fs+'px';localStorage.setItem('jiheng-font',_fs)}
 function showSecByName(s){let b=[...document.querySelectorAll('nav button')].find(x=>x.textContent==s);if(b)showSec(s,b)}
@@ -785,6 +868,27 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
  let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
  cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.slice(0,18).map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
+
+ try{let mf=d.money_flow||{};moneyTime.textContent='更新 北京时间 '+d.updated;
+  let etf=(d.akshare?.etf||[]).slice(0,6);
+  moneyFlow.innerHTML='<div class=cockpit>'
+  +'<div class=panel><h3>互联互通资金</h3>'+(mf.south?`<p>南向净买入 <b class="${cls(mf.south.total)}" style="font-size:24px">${sgn(mf.south.total)}亿</b><br><small>沪股通南向 ${sgn(mf.south.sh)}亿 · 深股通南向 ${sgn(mf.south.sz)}亿 · ${mf.south.date||''}</small></p>`:'<p>南向/北向净买额盘后公布</p>')
+  +(mf.north?`<p>北向净买入 <b class="${cls(mf.north.total)}">${sgn(mf.north.total)}亿</b></p>`:`<p><small>${mf.north_note||'北向数据暂无'}</small></p>`)
+  +`<p>主力净流入估算 <b class="${cls(d.main_inflow_est)}" style="font-size:22px">${sgn(d.main_inflow_est)}亿</b><br><small>选股池成交额方向估算，非官方主力数据</small></p></div>`
+  +'<div class=panel><h3>融资融券</h3>'+(mf.margin?`<table><tr><td>融资余额</td><td><b>${mf.margin.rzye}亿</b></td></tr><tr><td>融资买入</td><td>${mf.margin.rzmre}亿</td></tr><tr><td>融资偿还</td><td>${mf.margin.rzche}亿</td></tr>${mf.margin.rzjme!=null?`<tr><td>融资净买入</td><td class="${cls(mf.margin.rzjme)}"><b>${sgn(mf.margin.rzjme)}亿</b></td></tr>`:''}</table><small>数据日 ${mf.margin.date}（盘后公布）</small>`:'<p>融资数据暂无</p>')+'</div>'
+  +'<div class=panel><h3>ETF风向（涨幅前列）</h3>'+(etf.length?'<table>'+etf.map(r=>`<tr class=click onclick="loadStock('${r.code}')"><td><b>${r.name}</b> <small>${r.code||''}</small></td><td class="${cls(r.pct)}">${sgn(r.pct)}%</td></tr>`).join('')+'</table><small>ETF申赎份额待接入，先看价格风向</small>':'<p>ETF数据暂无</p>')+'</div>'
+  +'<div class="panel w2"><h3>龙虎榜净买入/净卖出 '+(mf.lhb_date||'')+'</h3>'+((mf.lhb||[]).length?'<div style="overflow-x:auto"><table><tr><th>股票</th><th>涨幅</th><th>净买入(亿)</th><th>上榜原因</th></tr>'+mf.lhb.map(r=>`<tr class=click onclick="loadStock('${r.code}')"><td><b>${r.name}</b> <small>${r.code}</small></td><td class="${cls(r.pct)}">${sgn(r.pct)}%</td><td class="${cls(r.net)}"><b>${sgn(r.net)}</b></td><td style="text-align:left"><small>${esc(r.reason||'')}</small></td></tr>`).join('')+'</table></div>':'<p>龙虎榜暂无（盘后公布）</p>')+'</div>'
+  +'</div><small>钱去哪：南向/融资看杠杆与跨境方向，龙虎榜看游资机构净买，ETF与主力估算看板块风向。来源 '+(mf.source||'')+'</small>';}catch(e){}
+ try{let rk=d.risk||{};riskTime.textContent='更新 北京时间 '+d.updated;
+  let lv=l=>l=='高'?'#ff3860':l=='中'?'#ffb020':'#7d9db8';
+  let stPool=(d.pool||[]).concat(d.limitup||[]).filter(x=>/ST|退/.test(x.name||''));
+  let warnNews=(d.news_cn||[]).filter(n=>/减持|问询函|立案|处罚|监管|退市|ST/.test(n.title)).slice(0,6);
+  riskRadar.innerHTML='<div class=cockpit>'
+  +'<div class="panel w2"><h3>限售解禁（未来14天·市值前列）</h3>'+((rk.lift||[]).length?'<div style="overflow-x:auto"><table><tr><th>股票</th><th>解禁日</th><th>解禁市值(亿)</th><th>占流通</th><th>风险</th></tr>'+rk.lift.map(r=>`<tr class=click onclick="loadStock('${r.code}')"><td><b>${r.name}</b> <small>${r.code}</small><br><small>${esc(r.type||'')}</small></td><td>${r.date}</td><td><b>${r.cap}</b></td><td>${r.ratio}%</td><td style="color:${lv(r.level)}"><b>${r.level}</b></td></tr>`).join('')+'</table></div>':'<p>解禁数据暂无</p>')+'</div>'
+  +'<div class="panel w2"><h3>业绩预警（预亏/预减）</h3>'+((rk.predict||[]).length?'<div style="overflow-x:auto"><table><tr><th>股票</th><th>类型</th><th>净利变动</th><th>公告日</th><th>风险</th></tr>'+rk.predict.map(r=>`<tr class=click onclick="loadStock('${r.code}')"><td><b>${r.name}</b> <small>${r.code}</small></td><td>${esc(r.type)}</td><td>${r.amp&&r.amp[0]!=null?sgn(r.amp[0])+'% ~ '+sgn(r.amp[1])+'%':'—'}</td><td>${r.date}</td><td style="color:${lv(r.level)}"><b>${r.level}</b></td></tr>`).join('')+'</table></div>':'<p>近期无预亏/预减公告或数据暂无</p>')+'</div>'
+  +'<div class=panel><h3>ST/退市异动</h3>'+(stPool.length?stPool.map(x=>`<div style="padding:6px 0;border-bottom:1px solid #102a4433;cursor:pointer" onclick="loadStock('${x.code}')"><b style="color:#ff3860">${x.name}</b> <small>${x.code}</small> <span class="${cls(x.pct)}">${sgn(x.pct)}%</span></div>`).join(''):'<p>异动池暂无ST股</p>')+'<small>ST全名单源待接入，此处只列异动样本</small></div>'
+  +'<div class=panel><h3>减持/监管异动（新闻监测）</h3>'+(warnNews.length?warnNews.map(n=>`<div style="padding:6px 0;border-bottom:1px solid #102a4433"><small>${esc(n.time)} · ${esc(n.source)}</small><br>${esc(n.title)}</div>`).join(''):'<p>今日新闻未见减持/问询/立案类条目</p>')+'</div>'
+  +'</div><small>避坑清单不构成投资建议，解禁/业绩以公司公告为准。来源 '+(rk.source||'')+'</small>';}catch(e){}
  // cockpit render
  try{
   let sh=d.indices[0];
@@ -854,7 +958,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v29-vip-iron';
+const CACHE='jiheng-shell-v30-money-risk';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -932,7 +1036,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-29-vip-iron", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-30-money-risk", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -993,7 +1097,7 @@ class H(BaseHTTPRequestHandler):
                     f_cal = ex.submit(safe, calendar, [])
                     f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
                     f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
-                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {}); f_ck = ex.submit(safe, cockpit_bundle, {})
+                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {}); f_ck = ex.submit(safe, cockpit_bundle, {}); f_mf = ex.submit(safe, money_flow_bundle, {}); f_rk = ex.submit(safe, risk_bundle, {})
                     indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 8); news_cn = _res(f_cn, []); news_en = _res(f_en, [])
                     theme_list = _res(f_themes, [])
                     # equation fusion for pool (parallel klines, cached)
@@ -1028,7 +1132,7 @@ class H(BaseHTTPRequestHandler):
                     cal = _res(f_cal, []); comm = _res(f_comm, []); crypto = _res(f_crypto, [])
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
                 main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
-                self.sendj({"akshare": _res(f_ak, {}, 9), "openbb": _res(f_ob, {}, 9), "cockpit": _res(f_ck, {}, 9), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
+                self.sendj({"akshare": _res(f_ak, {}, 9), "openbb": _res(f_ob, {}, 9), "cockpit": _res(f_ck, {}, 9), "money_flow": _res(f_mf, {}, 9), "risk": _res(f_rk, {}, 9), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
                             "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
