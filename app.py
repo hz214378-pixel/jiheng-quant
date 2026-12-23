@@ -149,12 +149,27 @@ def index_spark(symbol):
     d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=5&ma=no&datalen=60", 15)
     return [float(x["close"]) for x in d]
 
+FOREIGN_MARKERS = ["美联储","鲍威尔","特朗普","美股","纳斯达克","道琼斯","标普","纽约股市","纽约尾盘","华尔街日报","比特币","以太坊","欧洲央行","日本央行","英国央行","韩国股市","日经","恒生指数","港股","以色列","伊朗","乌克兰","俄罗斯","中东","美国总统","美国财政部","美国商务部","白宫","欧盟","英国首相","日本首相"]
+def _clean_text(t):
+    import re as _re, html as _html
+    t = _re.sub(r"<[^>]+>", " ", t or "")
+    t = _html.unescape(t)
+    t = _re.sub(r"\s+", " ", t).strip()
+    for junk in ["职业","作者：","编辑：","来源：","责任编辑"]:
+        t = t.replace(junk, "")
+    return t.strip(" ：:·-")
 def domestic_news():
-    d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=30&page=1", 15)
+    d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=50&page=1", 15)
     out = []
     for x in d["result"]["data"]:
+        title = _clean_text(x.get("title", ""))
+        content = _clean_text(x.get("intro") or x.get("summary") or x.get("content") or "")
+        if not title or any(m in title for m in FOREIGN_MARKERS):
+            continue
         out.append({"source": "新浪财经", "time": time.strftime("%m-%d %H:%M", time.gmtime(int(x.get("ctime", 0)) + 28800)),
-                    "title": x.get("title", ""), "url": x.get("url", "")})
+                    "title": title, "content": content or title, "url": x.get("url", "")})
+        if len(out) >= 30:
+            break
     return out
 
 RSS = [("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"),
@@ -175,8 +190,9 @@ def foreign_news():
                         _pd = bjfull(_ts)[5:16]
                     except Exception:
                         _pd = _pd[:25]
+                    desc = _clean_text(it.findtext("description") or it.findtext("summary") or "")
                     out.append({"source": name, "time": _pd,
-                                "title": title, "url": (it.findtext("link") or "").strip()})
+                                "title": _clean_text(title), "content": desc or _clean_text(title), "url": (it.findtext("link") or "").strip()})
                 if len([x for x in out if x["source"] == name]) >= 10:
                     break
         except Exception:
@@ -495,7 +511,7 @@ td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:h
 .scrollbox{height:380px;overflow:hidden}.scrollin{animation:up 65s linear infinite}
 .scrollbox:hover .scrollin,.scrollbox:active .scrollin{animation-play-state:paused}
 @keyframes up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
-.newsitem{padding:10px 0;border-bottom:1px solid #102a44;line-height:1.5;cursor:pointer}
+.timeline{position:relative;margin-left:8px;padding-left:16px;border-left:2px solid #1e5f8a}.newsitem{position:relative;padding:10px 0;border-bottom:1px solid #102a44;line-height:1.5;cursor:pointer}.newsitem:before{content:'';position:absolute;left:-23px;top:16px;width:10px;height:10px;border-radius:50%;background:#00f5a0;box-shadow:0 0 8px #00f5a0}.newsitem small{color:#7ee7ff}.newsitem p{margin:4px 0 0;color:#b9d6ee;font-size:12px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#reader{position:fixed;inset:0;background:#01060ee8;z-index:99;display:none;padding:18px;overflow:auto}#reader .box{max-width:760px;margin:40px auto;background:#04101f;border:1px solid #1e5f8a;border-radius:16px;padding:20px;line-height:1.8}#reader button{float:right}
 .searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0}
 #suggest div{padding:10px;border-bottom:1px solid #102a44;cursor:pointer}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
@@ -568,7 +584,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class="card wide" data-sec="VIP消息"><h2>👑 VIP消息</h2><div style="line-height:1.9;font-size:16px"><p>重要消息档 <b style="color:#ffd166">168元/月</b> · 一般档 <b style="color:#7ee7ff">68元/月</b></p><p>公开版只显示说明，不显示VIP一手消息内容。开通请联系主人确认后发开通码；数据板块对所有人免费只读。</p><small>股市有风险，投资需谨慎。</small></div></section>
 <section class="card wide" data-sec="全栈数据"><h2>全栈数据 · AKShare + OpenBB数据层 <small>接口类目 · 实时状态</small></h2><div id=fullstack>加载中…</div><div id=akshare>加载中…</div><div id=openbb>加载中…</div></section>
 <section class="card wide" data-sec="策略蒸馏"><h2>🧬 策略蒸馏 · 量化研究手册融合</h2><div style="line-height:1.9"><p>主人专属数据不公开。以下为方法框架（借鉴 QuantML 量化研究手册思路，自行整理）：</p><ol><li>认知与成本：T+1、涨跌停、印花税、冲击成本先算清</li><li>数据防泄漏：PIT时点对齐，财报只用当时可见版本，防未来函数</li><li>特征因子：量价/基本面/订单失衡，去极值标准化中性化</li><li>因子评估：IC/RankIC/ICIR、分层单调性、衰减半衰期</li><li>机器学习：Purged+Embargo交叉验证，防标签泄漏</li><li>风险组合：Barra风险、跟踪误差、换手约束</li><li>全真回测：涨跌停不可成交、停牌、成本摩擦</li><li>归因监控：Brinson/Barra归因、漂移预警、熔断</li></ol><p>检查清单：零未来函数 □ 成本齐全 □ 样本外盲测 □ 假因子排查 □</p><small>概念方法学习参考，不荐股不承诺收益。股市有风险，投资需谨慎。</small></div></section>
-</main>
+</main><div id=reader onclick="if(event.target==this)this.style.display='none'"><div class=box><button onclick="reader.style.display='none'">关闭 ✕</button><small id=readerMeta></small><h2 id=readerTitle></h2><div id=readerBody></div></div></div>
 <footer>玑衡 JIHENG Quant 公开终端 · 数据源 AKShare数据层(新浪)/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
 <script>
 const secs=['大盘总览','行情K线·个股','选股池','情绪周期','题材涨停','重要新闻','VIP消息','财经日历','大宗商品','虚拟资产','全栈数据','策略蒸馏'];
@@ -630,7 +646,7 @@ let _ks=[];function draw(ks){_ks=ks||[];let x=k.getContext('2d'),W=k.width,H=k.h
  vx.fillStyle='#8fb8d8';vx.font='14px sans-serif';vx.fillText('成交量',55,14)}
 
 k.addEventListener('pointermove',e=>{if(!_ks.length)return;let r=k.getBoundingClientRect(),a=_ks.slice(-120),i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*1100-55)/((1100-70)/a.length))));let v=a[i];kTip.innerHTML=`${v[0]} 开${v[1]} 收<b class="${v[2]>=v[1]?'up':'down'}">${v[2]}</b> 高${v[3]} 低${v[4]} 量${(v[5]/10000).toFixed(0)}万手`;draw(_ks);let x=k.getContext('2d'),px=55+i*(1030/a.length);x.strokeStyle='#7ee7ff';x.setLineDash([5,5]);x.beginPath();x.moveTo(px,25);x.lineTo(px,300);x.stroke();x.setLineDash([])});
-const newsHtml=list=>{let h=list.map(n=>`<div class=newsitem onclick="window.open('${n.url||'#'}')"><small>${n.source} · ${n.time}</small><br>${n.title}</div>`).join('');return h+h};
+let _newsStore={cn:[],en:[]};const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent=n.source+' · '+n.time;readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}const newsHtml=(list,side)=>{let h='<div class=timeline>'+list.map((n,i)=>`<div class=newsitem onclick="openNews('${side}',${i})"><small>${esc(n.time)} · ${esc(n.source)}</small><br><b>${esc(n.title)}</b><p>${esc(n.content||'')}</p></div>`).join('')+'</div>';return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
 let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.hidden)return;_loading=true;try{let d=await j('/api/board');
  status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新 · 题材 '+(d.freshness?d.freshness.themes:'')+' · 涨停 '+(d.freshness?d.freshness.limitup:'');
@@ -661,7 +677,7 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
   +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
- let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;newsCn.innerHTML=newsHtml(d.news_cn);newsEn.innerHTML=newsHtml(d.news_en)}
+ let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
  cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.slice(0,18).map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
  // cockpit render
@@ -672,7 +688,7 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
    a.forEach((v,i)=>{let px=i/(a.length-1)*680+10,py=200-(v-lo)/((hi-lo)||1)*180;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
    idxBigTxt.innerHTML=`<b class="${cls(sh.pct)}" style="font-size:26px">${sh.price} ${sgn(sh.pct)}%</b> <small>${sh.date} ${sh.time}</small>`}
   heat.innerHTML=(d.themes||[]).slice(0,8).map(t=>`<div onclick="loadStock('${t.leader_code}')" style="background:${t.pct>=0?'#ff386033':'#00e67622'};border:1px solid ${t.pct>=0?'#ff3860':'#00e676'}">${t.name}<br><b class="${cls(t.pct)}">${sgn(t.pct)}%</b></div>`).join('');
-  flash.innerHTML=(d.news_cn||[]).slice(0,7).map(n=>`<div style="padding:5px 0;border-bottom:1px solid #102a44;cursor:pointer" onclick="window.open('${n.url||'#'}')"><small>${n.time}</small> ${n.title}</div>`).join('');
+  flash.innerHTML=(d.news_cn||[]).slice(0,7).map((n,i)=>`<div style="padding:5px 0;border-bottom:1px solid #102a44;cursor:pointer" onclick="openNews('cn',${i})"><small>${esc(n.time)}</small> ${esc(n.title)}</div>`).join('');
   if(d.fund_curve&&d.fund_curve.length>1){let c=fundC,x=c.getContext('2d'),a=d.fund_curve,hi=Math.max(...a,0),lo=Math.min(...a,0);
    x.clearRect(0,0,700,200);x.strokeStyle='#00d9f5';x.lineWidth=2.5;x.beginPath();
    a.forEach((v,i)=>{let px=i/(a.length-1)*680+10,py=180-(v-lo)/((hi-lo)||1)*160;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
@@ -733,7 +749,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v19-news-lr';
+const CACHE='jiheng-shell-v20-news-timeline';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -811,7 +827,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-19-news-lr", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-20-news-timeline", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
