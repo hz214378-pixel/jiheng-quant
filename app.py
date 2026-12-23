@@ -23,6 +23,10 @@ def sym(c):
 
 def bj(ts=None):
     return time.strftime("%H:%M:%S", time.gmtime((ts or time.time()) + 28800))
+def bjdate(ts=None):
+    return time.strftime("%Y-%m-%d", time.gmtime((ts or time.time()) + 28800))
+def bjfull(ts=None):
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime((ts or time.time()) + 28800))
 
 def sina_quote(codes):
     txt = raw("https://hq.sinajs.cn/list=" + ",".join(codes), 3, "gbk")
@@ -46,8 +50,17 @@ def klines_sina(c, n=250):
     d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={sym(c)}&scale=240&ma=no&datalen={n}", 60)
     return [[x["day"], float(x["open"]), float(x["close"]), float(x["high"]), float(x["low"]), float(x["volume"])] for x in d]
 
+def append_today(kl, quote):
+    # sina daily klines exclude today's intraday candle; append live one
+    if kl and quote and quote.get("date") and kl[-1][0] < quote["date"] and quote.get("price"):
+        kl = kl + [[quote["date"], quote["open"] or quote["price"], quote["price"],
+                    quote["high"] or quote["price"], quote["low"] or quote["price"], quote["volume"] or 0]]
+    elif kl and quote and quote.get("date") and kl[-1][0] == quote["date"] and quote.get("price"):
+        kl[-1][2] = quote["price"]
+    return kl
+
 def yahoo_chart(symbol, rng="1y", interval="1d"):
-    d = jget(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?range={rng}&interval={interval}", 15, "https://finance.yahoo.com/")
+    d = jget(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?range={rng}&interval={interval}", 10, "https://finance.yahoo.com/")
     r = d["chart"]["result"][0]; q = r["indicators"]["quote"][0]; meta = r.get("meta", {})
     rows = []
     for i, t in enumerate(r.get("timestamp", [])):
@@ -56,7 +69,7 @@ def yahoo_chart(symbol, rng="1y", interval="1d"):
         rows.append([time.strftime("%Y-%m-%d", time.gmtime(t + 28800)), q["open"][i], q["close"][i], q["high"][i], q["low"][i], q["volume"][i] or 0])
     price = meta.get("regularMarketPrice") or (rows[-1][2] if rows else 0)
     prev = meta.get("chartPreviousClose") or meta.get("previousClose") or (rows[-2][2] if len(rows) > 1 else price)
-    return {"data_time": bj(meta.get("regularMarketTime")) if meta.get("regularMarketTime") else bj(), "price": price, "pct": round((price - prev) / prev * 100, 2) if prev else 0, "klines": rows}
+    return {"data_time": bjfull(meta.get("regularMarketTime")) if meta.get("regularMarketTime") else bjfull(), "price": price, "pct": round((price - prev) / prev * 100, 2) if prev else 0, "klines": rows}
 
 def klines_yahoo(c):
     return yahoo_chart(c + (".SS" if c.startswith(("6", "9")) else ".SZ"))["klines"]
@@ -79,7 +92,7 @@ def search_stocks(q):
     return out[:12]
 
 def rank(asc=0, num=80, sort="changepercent"):
-    return jget(f"https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num={num}&sort={sort}&asc={asc}&node=hs_a&symbol=&_s_r_a=page", 8)
+    return jget(f"https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num={num}&sort={sort}&asc={asc}&node=hs_a&symbol=&_s_r_a=page", 3)
 
 def pool_and_limit():
     rows = rank(0, 100)
@@ -88,7 +101,7 @@ def pool_and_limit():
         pct = float(s.get("changepercent") or 0); amt = float(s.get("amount") or 0)
         item = {"code": s["code"], "name": s["name"], "pct": round(pct, 2),
                 "price": float(s["trade"] or 0), "amount": amt,
-                "turnover": float(s.get("turnoverratio") or 0), "per": float(s.get("per") or 0), "pb": float(s.get("pb") or 0), "mktcap": float(s.get("mktcap") or 0), "volume": float(s.get("volume") or 0)}
+                "ticktime": s.get("ticktime",""), "data_date": bjdate(), "turnover": float(s.get("turnoverratio") or 0), "per": float(s.get("per") or 0), "pb": float(s.get("pb") or 0), "mktcap": float(s.get("mktcap") or 0), "volume": float(s.get("volume") or 0)}
         if 9.8 <= pct <= 30 and "ST" not in s["name"]:
             limit.append(item)
         if pct > 3 and amt > 2e8 and "ST" not in s["name"] and len(pool) < 20:
@@ -96,7 +109,7 @@ def pool_and_limit():
     return pool, limit[:30]
 
 def themes():
-    txt = raw("https://money.finance.sina.com.cn/q/view/newFLJK.php?param=industry", 10, "gbk")
+    txt = raw("https://money.finance.sina.com.cn/q/view/newFLJK.php?param=industry", 5, "gbk")
     rows = []
     for v in re.findall(r':"([^"]+)"', txt):
         p = v.split(",")
@@ -106,14 +119,26 @@ def themes():
                          "leader_pct": round(float(p[9]), 2), "leader_price": float(p[10]),
                          "leader": p[12]})
     rows.sort(key=lambda x: x["pct"], reverse=True)
-    return rows[:14]
+    rows = rows[:14]
+    try:
+        q = sina_quote([sym(r["leader_code"]) for r in rows])
+        for r in rows:
+            live = q.get(sym(r["leader_code"]))
+            if live:
+                r["leader_pct"] = live["pct"]; r["leader_price"] = live["price"]
+                r["data_date"] = live["date"]; r["data_time"] = live["time"]
+    except Exception:
+        pass
+    for r in rows:
+        r.setdefault("data_date", bjdate()); r.setdefault("data_time", bj())
+    return rows
 
 def index_spark(symbol):
-    d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=5&ma=no&datalen=60", 30)
+    d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=5&ma=no&datalen=60", 15)
     return [float(x["close"]) for x in d]
 
 def domestic_news():
-    d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=30&page=1", 20)
+    d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=30&page=1", 15)
     out = []
     for x in d["result"]["data"]:
         out.append({"source": "新浪财经", "time": time.strftime("%m-%d %H:%M", time.gmtime(int(x.get("ctime", 0)) + 28800)),
@@ -127,11 +152,18 @@ def foreign_news():
     out = []
     for name, url in RSS:
         try:
-            root = ET.fromstring(raw(url, 60, "utf-8", "https://www.google.com/"))
+            root = ET.fromstring(raw(url, 30, "utf-8", "https://www.google.com/"))
             for it in root.iter("item"):
                 title = (it.findtext("title") or "").strip()
                 if title:
-                    out.append({"source": name, "time": (it.findtext("pubDate") or "")[:25],
+                    _pd = (it.findtext("pubDate") or "")
+                    try:
+                        import email.utils as _eu
+                        _ts = _eu.parsedate_to_datetime(_pd).timestamp()
+                        _pd = bjfull(_ts)[5:16]
+                    except Exception:
+                        _pd = _pd[:25]
+                    out.append({"source": name, "time": _pd,
                                 "title": title, "url": (it.findtext("link") or "").strip()})
                 if len([x for x in out if x["source"] == name]) >= 10:
                     break
@@ -140,7 +172,7 @@ def foreign_news():
     return out[:30]
 
 def calendar():
-    root = ET.fromstring(raw("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", 600, "utf-8", "https://www.forexfactory.com/"))
+    root = ET.fromstring(raw("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", 300, "utf-8", "https://www.forexfactory.com/"))
     out = []
     for e in root.iter("event"):
         impact = (e.findtext("impact") or "").strip()
@@ -152,6 +184,18 @@ def calendar():
                     "impact": "高" if impact == "High" else "中",
                     "forecast": (e.findtext("forecast") or "").strip(),
                     "previous": (e.findtext("previous") or "").strip()})
+    # drop events before yesterday (source dates are US Eastern); keep today onwards first
+    import datetime as _dt
+    try:
+        from zoneinfo import ZoneInfo as _ZI
+        _today = _dt.datetime.now(_ZI("America/New_York")).date()
+    except Exception:
+        _today = _dt.date.today()
+    def _d(e):
+        try: return _dt.datetime.strptime(e["date"], "%m-%d-%Y").date()
+        except Exception: return _today
+    out = [e for e in out if _d(e) >= _today]
+    out.sort(key=_d)
     return out[:40]
 
 COMMODITIES = [("COMEX黄金", "GC=F", "美元/盎司"), ("COMEX白银", "SI=F", "美元/盎司"),
@@ -250,7 +294,7 @@ def equations(pct, turnover, amount, kl, quote=None, theme_pct=0):
 TREASURY = [("美债10年收益率", "^TNX", "%"), ("美债5年收益率", "^FVX", "%"), ("美债13周收益率", "^IRX", "%"), ("美债30年收益率", "^TYX", "%")]
 WATCH = ["sh600519","sz300750","sh601318","sz000858","sh600036","sz002594","sh688981","sz300059"]
 def fund_curve():
-    d = jget("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh000001&scale=5&ma=no&datalen=60", 30)
+    d = jget("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh000001&scale=5&ma=no&datalen=60", 15)
     out=[]; cum=0
     for x in d:
         cum += float(x["volume"])*(float(x["close"])-float(x["open"]))
@@ -424,19 +468,19 @@ function draw(ks){let x=k.getContext('2d'),W=k.width,H=k.height;x.clearRect(0,0,
  vx.fillStyle='#8fb8d8';vx.font='14px sans-serif';vx.fillText('成交量',55,14)}
 const newsHtml=list=>{let h=list.map(n=>`<div class=newsitem onclick="window.open('${n.url||'#'}')"><small>${n.source} · ${n.time}</small><br>${n.title}</div>`).join('');return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
-async function loadAll(){try{let d=await j('/api/board');
- status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新';
+let _loading=false;async function loadAll(){if(_loading)return;_loading=true;try{let d=await j('/api/board');
+ status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新 · 题材 '+(d.freshness?d.freshness.themes:'')+' · 涨停 '+(d.freshness?d.freshness.limitup:'');
  [commTime,cryptoTime,newsCnTime,newsEnTime].forEach(e=>e.textContent='更新 '+d.updated);
  strip.innerHTML=`<div><b>${d.emotion.score}</b>情绪分</div><div><b>${d.market_fusion??'—'}</b>方程融合</div><div><b>${d.emotion.limitUp}</b>涨停强势</div><div><b>${d.pool.length}</b>异动入池</div><div><b>${d.themes[0]?sgn(d.themes[0].pct)+'%':'—'}</b>最强题材</div><div><b>${d.updated}</b>更新(北京)</div>`;
  radarData=d.market_eq||[];drawRadar();marketEq.innerHTML=eqHtml(radarData);
  themes.innerHTML=(d.themes||[]).slice(0,3).map((t,i)=>`<div class=theme onclick="loadStock('${t.leader_code}')"><span style="color:#ffd166;font-weight:700">TOP ${i+1}</span> <span class="${cls(t.pct)}">${sgn(t.pct)}%</span><h3>${t.name}</h3><small>${t.count}只成分 · 成交额 ${(t.amount/1e8).toFixed(1)}亿</small><p>核心股 <b>${t.leader}</b> ${t.leader_code} <span class="${cls(t.leader_pct)}">${sgn(t.leader_pct)}%</span></p><small>热度衰减R ${t.decay_r??'—'} · 联动传染 ${t.contagion??'—'}</small></div>`).join('')||'题材加载中…';
- themeAll.innerHTML='<table><tr><th>行业</th><th>涨幅</th><th>衰减R</th><th>传染</th><th>领涨</th></tr>'+(d.themes||[]).map(t=>`<tr class=click onclick="loadStock('${t.leader_code}')"><td>${t.name}</td><td class="${cls(t.pct)}">${sgn(t.pct)}%</td><td>${t.decay_r??'—'}</td><td>${t.contagion??'—'}</td><td>${t.leader}</td></tr>`).join('')+'</table>';
+ themeAll.innerHTML='<small>数据 '+(d.freshness?d.freshness.themes:d.updated)+' 北京时间</small><table><tr><th>行业</th><th>涨幅</th><th>衰减R</th><th>传染</th><th>领涨</th></tr>'+(d.themes||[]).map(t=>`<tr class=click onclick="loadStock('${t.leader_code}')"><td>${t.name}</td><td class="${cls(t.pct)}">${sgn(t.pct)}%</td><td>${t.decay_r??'—'}</td><td>${t.contagion??'—'}</td><td>${t.leader}</td></tr>`).join('')+'</table>';
  emotion.innerHTML=`<div class=bar style="height:14px"><i style="width:${d.emotion.score}%"></i></div><p>情绪分 <b style="font-size:30px;color:#00f5a0">${d.emotion.score}</b> · 涨停强势 ${d.emotion.limitUp}只 · <small>${d.emotion.note}</small></p>`;
  indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:24px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=320 height=48></canvas><small>${i.date||''} ${i.time||''} · 成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('');
  d.indices.forEach((it,n)=>{let c=document.getElementById('sp'+n);if(!c||!it.spark||it.spark.length<2)return;let x=c.getContext('2d'),a=it.spark,hi=Math.max(...a),lo=Math.min(...a);x.strokeStyle=it.pct>=0?'#ff3860':'#00e676';x.lineWidth=2;x.beginPath();a.forEach((v,i)=>{let px=i/(a.length-1)*314+3,py=43-(v-lo)/((hi-lo)||1)*38;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
   +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
- limitup.innerHTML='<table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
+ limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
  newsCn.innerHTML=newsHtml(d.news_cn);newsEn.innerHTML=newsHtml(d.news_en);
  cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.slice(0,18).map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
@@ -463,7 +507,7 @@ async function loadAll(){try{let d=await j('/api/board');
   chain.innerHTML=(d.chain||[]).map((c2,i)=>`<span>${c2}</span>${i<2?'<b style="color:#00f5a0">→</b>':''}`).join('');
  }catch(e){}
 
- }catch(e){status.textContent='数据加载失败，自动重试中';setTimeout(loadAll,5000)}}
+ }catch(e){status.textContent='数据加载失败，自动重试中';setTimeout(loadAll,5000)}finally{_loading=false}}
 loadStock();loadAll();setInterval(loadAll,15000);setInterval(()=>loadStock(),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadAll();loadStock()}});
 window.addEventListener('focus',()=>{loadAll();loadStock()});
@@ -486,7 +530,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-6-cockpit"})
+                self.sendj({"ok": True, "version": "full-public-7-fresh"})
             elif u.path == "/api/search":
                 self.sendj({"results": search_stocks(q.get("q", [""])[0])})
             elif u.path == "/api/stock":
@@ -495,7 +539,7 @@ class H(BaseHTTPRequestHandler):
                 if not quote:
                     raise Exception("quote empty")
                 try:
-                    kl = klines_sina(c); src = "新浪行情"
+                    kl = append_today(klines_sina(c), quote); src = "新浪行情"
                 except Exception:
                     kl = klines_yahoo(c); src = "Yahoo行情"
                 eq = equations(quote["pct"], 0, quote["amount"], kl, quote)
@@ -525,7 +569,7 @@ class H(BaseHTTPRequestHandler):
                     except Exception: pass
                     def enrich(it):
                         try:
-                            kl = klines_sina(it["code"], 120)
+                            kl = append_today(klines_sina(it["code"], 120), pool_quotes.get(sym(it["code"])))
                             q = pool_quotes.get(sym(it["code"]))
                             eq = equations(it["pct"], it["turnover"], it["amount"], kl, q, theme_list[0]["pct"] if theme_list else 0)
                             it["eq"] = eq["fusion"]; it["factors"] = eq["factors"]; it["ind"] = eq["indicators"]
@@ -552,7 +596,8 @@ class H(BaseHTTPRequestHandler):
                             "commodities": comm, "crypto": crypto,
                             "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
                                         "note": "按涨幅榜前100强势样本估算"},
-                            "updated": bj()})
+                            "freshness": {"indices": (indices[0]["date"]+" "+indices[0]["time"]) if indices else "", "themes": (theme_list[0].get("data_date","")+" "+theme_list[0].get("data_time","")) if theme_list else "", "limitup": (limit[0].get("data_date","")+" "+limit[0].get("ticktime","")) if limit else "", "pool": (pool[0].get("data_date","")+" "+pool[0].get("ticktime","")) if pool else "", "news_cn": news_cn[0]["time"] if news_cn else "", "news_en": news_en[0]["time"] if news_en else "", "commodities": comm[0].get("data_time","") if comm else "", "crypto": crypto[0].get("data_time","") if crypto else ""},
+                            "updated": bjfull()})
             else:
                 self.send_response(404); self.end_headers()
         except Exception as e:
