@@ -412,6 +412,33 @@ def risk_bundle():
     except Exception:
         pass
     return out
+def ipo_bundle():
+    import datetime as _dt
+    out = {"source": "东方财富数据中心新股申购公开接口", "updated": bjfull(), "rows": []}
+    start = (_dt.date.fromisoformat(bjdate()) - _dt.timedelta(days=7)).isoformat()
+    try:
+        rows = _dc("RPTA_APP_IPOAPPLY",
+                   "SECURITY_CODE,SECURITY_NAME_ABBR,APPLY_CODE,APPLY_DATE,LISTING_DATE,ISSUE_PRICE,AFTER_ISSUE_PE,INDUSTRY_PE_NEW,ONLINE_APPLY_UPPER,BALLOT_NUM_DATE,ONLINE_PAY_DATE,MARKET,MAIN_BUSINESS",
+                   "APPLY_DATE", 1, 30, filt=f"(APPLY_DATE>='{start}')")
+        out["rows"] = [{"code": r.get("SECURITY_CODE"), "name": r.get("SECURITY_NAME_ABBR"),
+                        "apply_code": r.get("APPLY_CODE"), "apply_date": str(r.get("APPLY_DATE",""))[:10],
+                        "listing_date": str(r.get("LISTING_DATE") or "")[:10] or "待定",
+                        "price": r.get("ISSUE_PRICE"), "pe": r.get("AFTER_ISSUE_PE"),
+                        "industry_pe": r.get("INDUSTRY_PE_NEW"), "upper": r.get("ONLINE_APPLY_UPPER"),
+                        "ballot_date": str(r.get("BALLOT_NUM_DATE") or "")[:10],
+                        "pay_date": str(r.get("ONLINE_PAY_DATE") or "")[:10],
+                        "market": r.get("MARKET") or "", "business": (r.get("MAIN_BUSINESS") or "")[:60]}
+                       for r in rows]
+    except Exception:
+        pass
+    return out
+NIGHT = [("标普500","^GSPC","点"),("纳斯达克","^IXIC","点"),("道琼斯","^DJI","点"),
+         ("恒生指数","^HSI","点"),("A50联动ETF 2823.HK","2823.HK","港元"),
+         ("中国A股ETF ASHR(美股时段)","ASHR","美元"),("中国大盘ETF FXI(美股时段)","FXI","美元"),
+         ("美元指数","DX-Y.NYB","点"),("COMEX黄金","GC=F","美元/盎司"),("WTI原油","CL=F","美元/桶")]
+def night_bundle():
+    return {"source": "Yahoo公开行情", "updated": bjfull(), "rows": assets(NIGHT),
+            "note": "A50期货无免费实时源，用安硕A50 ETF(2823.HK)与美股时段中国ETF联动参考，不预测开盘涨跌"}
 # ---- AKShare 数据层 (akfamily/akshare, MIT) ----
 # 审计结论: 上游为 MIT 开源财经数据接口库(~950接口,东财/新浪/同花顺等公开源聚合)。
 # 完整库依赖 pandas/lxml/curl_cffi/mini-racer 等重型包, 装进 Render 免费档会显著
@@ -624,7 +651,7 @@ HTML = r"""<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport 
 <meta name=apple-mobile-web-app-status-bar-style content=black-translucent>
 <meta name=apple-mobile-web-app-title content="玑衡量化">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#01040a;color:#e8f4ff;font-family:"Yuanti SC","YouYuan","幼圆","PingFang SC","Microsoft YaHei",sans-serif;background-image:radial-gradient(900px 500px at 20% -10%,#00f5a022,transparent),radial-gradient(900px 500px at 90% 0,#0077ff22,transparent)}
+*{box-sizing:border-box}body{margin:0;line-height:1.65;letter-spacing:.01em;background:#01040a;color:#e8f4ff;font-family:"Yuanti SC","YouYuan","幼圆","PingFang SC","Microsoft YaHei",sans-serif;background-image:radial-gradient(900px 500px at 20% -10%,#00f5a022,transparent),radial-gradient(900px 500px at 90% 0,#0077ff22,transparent)}
 header{padding:10px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;position:sticky;top:0;background:#01040af2;z-index:9;border-bottom:1px solid #00d9f533}
 .fontbtns{display:flex;gap:8px;flex:none}.fontbtns button{width:44px;height:44px;padding:0;border-radius:50%;background:#071426;border:1px solid #1e4d7a;color:#7ee7ff;font-weight:700}
 .brand{text-align:center;min-width:0}.brand .sub{color:#7ee7ff;letter-spacing:2px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -650,14 +677,14 @@ h1{font-size:26px;margin:0;background:linear-gradient(90deg,#00f5a0,#00d9f5,#ff3
 #installTip{display:none;background:#06281c;color:#a7f3d0;padding:10px 20px;font-size:14px;line-height:1.6}
 #installTip button{float:right;padding:4px 14px}
 .warn{background:#2a1d05;color:#ffd166;padding:7px 20px;font-size:13px}
-nav{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;position:sticky;top:76px;background:#01040acc;z-index:8}
+nav{display:flex;gap:12px;overflow-x:auto;padding:14px 18px;scrollbar-width:none;position:sticky;top:76px;background:#01040acc;z-index:8}
 button,input{background:#0a1c33;color:#fff;border:1px solid #00d9f5;border-radius:999px;padding:9px 16px;font-size:15px}
 button{background:linear-gradient(90deg,#00b37a,#0077ff);border:0;cursor:pointer}
 nav button{background:#071426;border:1px solid #1e4d7a;white-space:nowrap}nav button.on{background:linear-gradient(90deg,#00b37a,#0077ff)}
-.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;padding:14px;max-width:1600px;margin:auto}
-.card{background:linear-gradient(165deg,#071a2e,#040d1d);border:1px solid #17507e;border-radius:18px;padding:16px;box-shadow:0 0 28px #00d9f51c;grid-column:span 6}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:22px;padding:22px 18px 34px;max-width:1600px;margin:auto}
+.card{background:linear-gradient(165deg,#071a2e,#040d1d);border:1px solid #17507e;border-radius:18px;padding:22px;line-height:1.7;box-shadow:0 0 28px #00d9f51c;grid-column:span 6}
 .wide{grid-column:span 12}.third{grid-column:span 4}
-.card h2{margin:0 0 12px;font-size:19px;color:#7ee7ff}.card h2 small{color:#8fb8d8;font-size:12px}
+.card h2{margin:0 0 18px;letter-spacing:.02em;font-size:19px;color:#7ee7ff}.card h2 small{color:#8fb8d8;font-size:12px}
 .up{color:#ff3860}.down{color:#00e676}small{color:#8fb8d8}.hide{display:none!important}
 canvas{width:100%}#k{height:320px}.spark{height:48px}
 .strip{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px}
@@ -672,7 +699,7 @@ canvas{width:100%}#k{height:320px}.spark{height:48px}
 .eqrow span{width:110px}.eqrow b{width:44px;text-align:right;color:#00f5a0}
 .idx{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .idx div{background:#020a14;border:1px solid #123a5c;border-radius:14px;padding:12px}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 5px;border-bottom:1px solid #102a44;text-align:right}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:12px 7px;line-height:1.55;border-bottom:1px solid #102a44;text-align:right}
 td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:hover{background:#00f5a011}
 .eqbadge{display:inline-block;background:linear-gradient(90deg,#00b37a,#0077ff);border-radius:8px;padding:2px 9px;font-weight:700;color:#fff}
 .scrollbox{height:380px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}.scrollbox::-webkit-scrollbar{display:none}.scrollin{will-change:scroll-position}
@@ -686,10 +713,10 @@ td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:h
 #radar{width:210px;height:210px}
 footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 @media(max-width:900px){.card,.third{grid-column:span 12}.strip{grid-template-columns:repeat(3,1fr)}nav{top:70px}}
-@media(max-width:520px){.strip{grid-template-columns:repeat(2,1fr)}.grid{padding:10px}table{font-size:13px}.eqrow span{width:92px}}
-.cockpit{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.panel{background:#020a14;border:1px solid #17507e;border-radius:14px;padding:12px;min-height:180px;overflow:hidden}
-.panel h3{margin:0 0 10px;font-size:15px;color:#7ee7ff}
+@media(max-width:520px){.strip{grid-template-columns:repeat(2,1fr)}.grid{padding:16px 12px 28px;gap:18px}.card{padding:18px 16px}table{font-size:13px}.eqrow span{width:92px}}
+.cockpit{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.panel{background:#020a14;border:1px solid #17507e;border-radius:14px;padding:18px;line-height:1.7;min-height:180px;overflow:hidden}
+.panel h3{margin:0 0 14px;letter-spacing:.02em;font-size:15px;color:#7ee7ff}
 .panel.w2{grid-column:span 2}.heat{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .heat div{border-radius:8px;padding:8px;font-size:13px;cursor:pointer}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
@@ -742,6 +769,10 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 
 <section class="card wide" data-sec="资金风向"><h2>💰 资金风向 <small id=moneyTime></small></h2><div id=moneyFlow>加载中…</div></section>
 <section class="card wide" data-sec="风险雷达"><h2>⚠ 风险雷达 <small id=riskTime></small></h2><div id=riskRadar>加载中…</div></section>
+<section class="card wide" data-sec="板块轮动"><h2>🔄 板块轮动 <small id=rotateTime></small></h2><div id=rotation>加载中…</div></section>
+<section class="card wide" data-sec="每日复盘"><h2>📋 每日复盘 · 明日看点 <small id=reviewTime></small></h2><div id=dailyReview>加载中…</div></section>
+<section class="card wide" data-sec="新股打新"><h2>🆕 新股打新 <small id=ipoTime></small></h2><div id=ipoList>加载中…</div></section>
+<section class="card wide" data-sec="夜盘联动"><h2>🌙 夜盘联动 <small id=nightTime></small></h2><div id=nightLink>加载中…</div></section>
 <section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻</h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
 
 <section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
@@ -754,7 +785,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 </main><div id=reader onclick="if(event.target==this)this.style.display='none'"><div class=box><button onclick="reader.style.display='none'">关闭 ✕</button><small id=readerMeta></small><h2 id=readerTitle></h2><div id=readerBody></div></div></div>
 <footer>玑衡 JIHENG Quant 公开终端 · 数据源 AKShare数据层(新浪)/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
 <script>
-const secs=['大盘总览','行情K线·个股','选股池','情绪周期','题材涨停','资金风向','风险雷达','重要新闻','VIP消息','财经日历','大宗商品','虚拟资产','全栈数据','策略蒸馏'];
+const secs=['大盘总览','行情K线·个股','选股池','情绪周期','题材涨停','资金风向','风险雷达','板块轮动','每日复盘','新股打新','夜盘联动','重要新闻','VIP消息','财经日历','大宗商品','虚拟资产','全栈数据','策略蒸馏'];
 let _fs=+localStorage.getItem('jiheng-font')||16;document.documentElement.style.fontSize=_fs+'px';
 function fontSize(d){_fs=Math.min(22,Math.max(13,_fs+d));document.documentElement.style.fontSize=_fs+'px';localStorage.setItem('jiheng-font',_fs)}
 function showSecByName(s){let b=[...document.querySelectorAll('nav button')].find(x=>x.textContent==s);if(b)showSec(s,b)}
@@ -889,6 +920,32 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
   +'<div class=panel><h3>ST/退市异动</h3>'+(stPool.length?stPool.map(x=>`<div style="padding:6px 0;border-bottom:1px solid #102a4433;cursor:pointer" onclick="loadStock('${x.code}')"><b style="color:#ff3860">${x.name}</b> <small>${x.code}</small> <span class="${cls(x.pct)}">${sgn(x.pct)}%</span></div>`).join(''):'<p>异动池暂无ST股</p>')+'<small>ST全名单源待接入，此处只列异动样本</small></div>'
   +'<div class=panel><h3>减持/监管异动（新闻监测）</h3>'+(warnNews.length?warnNews.map(n=>`<div style="padding:6px 0;border-bottom:1px solid #102a4433"><small>${esc(n.time)} · ${esc(n.source)}</small><br>${esc(n.title)}</div>`).join(''):'<p>今日新闻未见减持/问询/立案类条目</p>')+'</div>'
   +'</div><small>避坑清单不构成投资建议，解禁/业绩以公司公告为准。来源 '+(rk.source||'')+'</small>';}catch(e){}
+
+ try{rotateTime.textContent='更新 北京时间 '+d.updated;let th=[...(d.themes||[])];
+  let strong=th.slice(0,8),weak=[...th].sort((a,b)=>a.pct-b.pct).slice(0,5);
+  let tbl=(rows,t)=>`<div class="panel w2"><h3>${t}</h3><div style="overflow-x:auto"><table><tr><th>板块</th><th>涨幅</th><th>成交额</th><th>热度衰减R</th><th>联动传染</th><th>领涨核心股</th></tr>`+rows.map(x=>`<tr class=click onclick="loadStock('${x.leader_code}')"><td><b>${x.name}</b><br><small>${x.count}只成分</small></td><td class="${cls(x.pct)}"><b>${sgn(x.pct)}%</b></td><td>${(x.amount/1e8).toFixed(1)}亿</td><td>${x.decay_r??'—'}</td><td>${x.contagion??'—'}</td><td>${x.leader} <span class="${cls(x.leader_pct)}">${sgn(x.leader_pct)}%</span></td></tr>`).join('')+'</table></div></div>';
+  rotation.innerHTML=th.length?'<div class=cockpit>'+tbl(strong,'🔥 强势轮动（资金在进）')+tbl(weak,'🧊 弱势回避（资金在出）')+'</div><small>衰减R越高热度越易退潮，传染分越高越易扩散到同题材；轮动只看数据不荐股。行业数据 '+(d.freshness?d.freshness.themes:'')+'</small>':'<p>板块数据暂无</p>';}catch(e){}
+ try{reviewTime.textContent='更新 北京时间 '+d.updated;
+  let idx=d.indices||[],sh=idx[0]||{},top=(d.themes||[])[0]||{},mf=d.money_flow||{},rk=d.risk||{};
+  let heavy=(d.news_cn||[]).filter(n=>n.level>=3).slice(0,3);
+  let tomorrow=(d.calendar||[]).slice(0,5);
+  let liftTom=(rk.lift||[]).slice(0,3),ipoSoon=((d.ipo||{}).rows||[]).slice(0,3);
+  dailyReview.innerHTML='<div class=cockpit>'
+  +`<div class="panel w2"><h3>今日盘面</h3><p style="line-height:2">上证 <b class="${cls(sh.pct||0)}">${sh.price??'—'}（${sgn(sh.pct||0)}%）</b> · 情绪分 <b style="color:#00f5a0">${d.emotion.score}</b> · 涨停强势 <b>${d.emotion.limitUp}只</b> · 异动入池 ${d.pool.length}只<br>主线题材 <b>${top.name||'—'}</b> <span class="${cls(top.pct||0)}">${sgn(top.pct||0)}%</span>，核心股 ${top.leader||'—'}<br>主力净流入估算 <b class="${cls(d.main_inflow_est)}">${sgn(d.main_inflow_est)}亿</b>（成交额方向估算）${mf.margin?` · 融资余额 ${mf.margin.rzye}亿（${mf.margin.date}）`:''}${mf.lhb&&mf.lhb[0]?`<br>龙虎榜净买居首 ${mf.lhb[0].name} ${sgn(mf.lhb[0].net)}亿`:''}</p></div>`
+  +'<div class="panel w2"><h3>明日看点</h3><div style="line-height:2">'
+  +(tomorrow.length?tomorrow.map(e=>`📅 ${e.date} ${e.time} ${e.country} ${esc(e.title)}（重要性${e.impact}）`).join('<br>'):'📅 财经日历暂无临近事件')
+  +(ipoSoon.length?'<br>'+ipoSoon.map(r=>`🆕 新股申购 ${r.apply_date} ${r.name}（${r.apply_code}）`).join('<br>'):'')
+  +(liftTom.length?'<br>'+liftTom.map(r=>`⚠ 解禁 ${r.date} ${r.name} ${r.cap}亿`).join('<br>'):'')
+  +(top.name?`<br>🔥 主线持续性：${top.name} 衰减R ${top.decay_r??'—'}，高位分歧时看核心股 ${top.leader} 承接`:'')
+  +'</div></div>'
+  +'<div class="panel w2"><h3>今日重磅（★★★）</h3>'+(heavy.length?heavy.map(n=>`<div style="padding:8px 0;border-bottom:1px solid #102a4433"><span class="grade g3">★★★ 重磅</span> ${esc(n.title)}<br><small>${esc(n.time)} · ${esc(n.source)}</small></div>`).join(''):'<p>今日暂无★★★重磅条目</p>')+'</div>'
+  +'</div><small>自动复盘由当日真实数据生成，明日看点为日历/解禁/申购等公开信息，不构成投资建议。</small>';}catch(e){}
+ try{let ip=d.ipo||{};ipoTime.textContent='更新 北京时间 '+d.updated;
+  ipoList.innerHTML=(ip.rows||[]).length?'<div style="overflow-x:auto"><table><tr><th>新股</th><th>申购日</th><th>发行价</th><th>发行市盈率/行业</th><th>申购上限</th><th>中签公布/缴款</th><th>上市日</th></tr>'
+  +ip.rows.map(r=>`<tr><td><b>${r.name}</b> <small>${r.code}</small><br><small>申购代码 ${r.apply_code} · ${esc(r.market)}</small><br><small>${esc(r.business||'')}</small></td><td><b>${r.apply_date}</b></td><td>${r.price??'待定'}</td><td>${r.pe??'待定'} / ${r.industry_pe??'—'}</td><td>${r.upper?r.upper+'股':'—'}</td><td>${r.ballot_date||'—'} / ${r.pay_date||'—'}</td><td>${r.listing_date}</td></tr>`).join('')
+  +'</table></div><small>打新有破发风险，发行价未定标待定。来源 '+(ip.source||'')+'</small>':'<p>近期新股申购数据暂无</p>';}catch(e){}
+ try{let nt=d.night||{};nightTime.textContent='更新 北京时间 '+d.updated;
+  nightLink.innerHTML=(nt.rows||[]).length?'<div class=cockpit>'+nt.rows.map(r=>`<div class=panel style="min-height:120px"><h3>${r.name}</h3><b class="${cls(r.pct)}" style="font-size:26px">${r.price??'暂无'}</b> <span class="${cls(r.pct)}">${r.price!=null?sgn(r.pct)+'%':''}</span><br><small>${r.unit||''} · ${r.data_time||'数据暂无'}</small></div>`).join('')+'</div><small>'+esc(nt.note||'')+' 美股/港股走强走弱只作联动参考，A股开盘还看国内政策与资金面。来源 '+(nt.source||'')+'</small>':'<p>夜盘数据暂无</p>';}catch(e){}
  // cockpit render
  try{
   let sh=d.indices[0];
@@ -958,7 +1015,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v30-money-risk';
+const CACHE='jiheng-shell-v31-four-sections';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1036,7 +1093,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-30-money-risk", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-31-four-sections", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -1097,7 +1154,7 @@ class H(BaseHTTPRequestHandler):
                     f_cal = ex.submit(safe, calendar, [])
                     f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
                     f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
-                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {}); f_ck = ex.submit(safe, cockpit_bundle, {}); f_mf = ex.submit(safe, money_flow_bundle, {}); f_rk = ex.submit(safe, risk_bundle, {})
+                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {}); f_ob = ex.submit(safe, openbb_bundle, {}); f_ck = ex.submit(safe, cockpit_bundle, {}); f_mf = ex.submit(safe, money_flow_bundle, {}); f_rk = ex.submit(safe, risk_bundle, {}); f_ipo = ex.submit(safe, ipo_bundle, {}); f_night = ex.submit(safe, night_bundle, {})
                     indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 8); news_cn = _res(f_cn, []); news_en = _res(f_en, [])
                     theme_list = _res(f_themes, [])
                     # equation fusion for pool (parallel klines, cached)
@@ -1132,7 +1189,7 @@ class H(BaseHTTPRequestHandler):
                     cal = _res(f_cal, []); comm = _res(f_comm, []); crypto = _res(f_crypto, [])
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
                 main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
-                self.sendj({"akshare": _res(f_ak, {}, 9), "openbb": _res(f_ob, {}, 9), "cockpit": _res(f_ck, {}, 9), "money_flow": _res(f_mf, {}, 9), "risk": _res(f_rk, {}, 9), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
+                self.sendj({"akshare": _res(f_ak, {}, 9), "openbb": _res(f_ob, {}, 9), "cockpit": _res(f_ck, {}, 9), "money_flow": _res(f_mf, {}, 9), "risk": _res(f_rk, {}, 9), "ipo": _res(f_ipo, {}, 9), "night": _res(f_night, {}, 9), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
                             "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
