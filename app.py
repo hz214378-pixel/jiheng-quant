@@ -514,6 +514,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1}}
+.news2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.newscol{min-width:0;background:#020a14;border:1px solid #123a5c;border-radius:14px;padding:10px}.newscol h3{margin:0 0 8px;color:#7ee7ff;font-size:15px}.news2 .scrollbox{height:420px}.news2 .newsitem{font-size:13px;overflow-wrap:anywhere}@media(max-width:640px){.news2{gap:6px}.newscol{padding:7px}.newscol h3{font-size:13px}.news2 .newsitem{font-size:12px;line-height:1.45}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
 <div id=installTip></div>
@@ -521,7 +522,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <nav id=nav></nav>
 <main class=grid>
 <section class="card wide" data-sec="大盘总览"><h2>大盘总览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2>
-<div class=strip id=strip><div>加载中…</div></div>
+<div id=cockpitTop style="margin-bottom:14px">🧭 市场驾驶舱加载中…</div><div class=strip id=strip><div>加载中…</div></div>
 <div class=radarwrap><canvas id=radar width=420 height=420></canvas>
 <div style="flex:1;min-width:260px"><h2 style="font-size:17px">🧮 市场方程式融合 · 10模型因子</h2><div id=marketEq>加载中…</div>
 <small>资金流连续性/趋势破位/盘口有效成交/量价耦合/筹码记忆/压力振荡/板块传染/边界分离/热度衰减/胜率演化，真实行情算分。</small></div></div>
@@ -558,15 +559,14 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class=card data-sec="题材涨停"><h2>题材涨停 · 涨停强势股</h2><div id=limitup>加载中…</div></section>
 <section class=card data-sec="题材涨停"><h2>行业题材全景 <small>热度衰减R · 联动传染</small></h2><div id=themeAll>加载中…</div></section>
 
-<section class=card data-sec="重要新闻"><h2>重要新闻 · 国内 <small id=newsCnTime></small></h2><div class=scrollbox><div class=scrollin id=newsCn>加载中…</div></div></section>
-<section class=card data-sec="重要新闻"><h2>重要新闻 · 国外 <small id=newsEnTime></small></h2><div class=scrollbox><div class=scrollin id=newsEn style="animation-duration:80s">加载中…</div></div><small>国外为外媒原文标题，点开看原文。</small></section>
+<section class="card wide" data-sec="重要新闻"><h2>重要新闻 · 国内国外并排 <small>左右两栏各自滚动</small></h2><div class=news2><div class=newscol><h3>🇨🇳 国内 <small id=newsCnTime></small></h3><div class=scrollbox><div class=scrollin id=newsCn>加载中…</div></div></div><div class=newscol><h3>🌍 国外 <small id=newsEnTime></small></h3><div class=scrollbox><div class=scrollin id=newsEn style="animation-duration:80s">加载中…</div></div></div></div></section>
 
 <section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
 <section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
 <section class="card third" data-sec="虚拟资产"><h2>虚拟资产 <small id=cryptoTime></small></h2><div id=crypto>加载中…</div><small>虚拟资产波动大，风险自担。</small></section>
 <section class="card wide" data-sec="情绪周期"><h2>情绪周期 <small>涨停强势 · 情绪分 · 方程式融合</small></h2><div id=emotionCycle>加载中…</div><div id=cycleEq style="margin-top:14px"></div></section>
 <section class="card wide" data-sec="VIP消息"><h2>👑 VIP消息</h2><div style="line-height:1.9;font-size:16px"><p>重要消息档 <b style="color:#ffd166">168元/月</b> · 一般档 <b style="color:#7ee7ff">68元/月</b></p><p>公开版只显示说明，不显示VIP一手消息内容。开通请联系主人确认后发开通码；数据板块对所有人免费只读。</p><small>股市有风险，投资需谨慎。</small></div></section>
-<section class="card wide" data-sec="全栈数据"><h2>全栈数据 · AKShare + OpenBB数据层 <small>接口类目 · 实时状态</small></h2><div id=fullstack>加载中…</div><div id=akshare>加载中…</div><div id=openbb>加载中…</div><div id=cockpit>加载中…</div></section>
+<section class="card wide" data-sec="全栈数据"><h2>全栈数据 · AKShare + OpenBB数据层 <small>接口类目 · 实时状态</small></h2><div id=fullstack>加载中…</div><div id=akshare>加载中…</div><div id=openbb>加载中…</div></section>
 <section class="card wide" data-sec="策略蒸馏"><h2>🧬 策略蒸馏 · 量化研究手册融合</h2><div style="line-height:1.9"><p>主人专属数据不公开。以下为方法框架（借鉴 QuantML 量化研究手册思路，自行整理）：</p><ol><li>认知与成本：T+1、涨跌停、印花税、冲击成本先算清</li><li>数据防泄漏：PIT时点对齐，财报只用当时可见版本，防未来函数</li><li>特征因子：量价/基本面/订单失衡，去极值标准化中性化</li><li>因子评估：IC/RankIC/ICIR、分层单调性、衰减半衰期</li><li>机器学习：Purged+Embargo交叉验证，防标签泄漏</li><li>风险组合：Barra风险、跟踪误差、换手约束</li><li>全真回测：涨跌停不可成交、停牌、成本摩擦</li><li>归因监控：Brinson/Barra归因、漂移预警、熔断</li></ol><p>检查清单：零未来函数 □ 成本齐全 □ 样本外盲测 □ 假因子排查 □</p><small>概念方法学习参考，不荐股不承诺收益。股市有风险，投资需谨慎。</small></div></section>
 </main>
 <footer>玑衡 JIHENG Quant 公开终端 · 数据源 AKShare数据层(新浪)/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
@@ -653,7 +653,7 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
  +obTbl('全球指数 obb.index',ob.global_index)+obTbl('美股大盘股 obb.equity',ob.us_equity)+obTbl('外汇 obb.currency',ob.forex)+'</div>'
  +'<details style="margin-top:12px"><summary style="cursor:pointer;color:#7ee7ff">OpenBB 接口目录(已接入/需密钥)</summary><table><tr><th>接口</th><th>类目</th><th>说明</th><th>状态</th></tr>'
  +(ob.catalog||[]).map(c=>`<tr><td>${c.interface}</td><td>${c.category}</td><td style="text-align:left">${c.desc}</td><td>${c.status}</td></tr>`).join('')+'</table></details>';}catch(e){}
- try{let ck=d.cockpit||{};cockpit.innerHTML='<h2 style="font-size:17px;margin-top:16px">🧭 市场驾驶舱 · 美债曲线与产业链全景 <small>'+(ck.source||'')+' · '+(ck.updated||'')+'</small></h2>'
+ try{let ck=d.cockpit||{};cockpitTop.innerHTML='<h2 style="font-size:17px;margin-top:16px">🧭 市场驾驶舱 · 美债曲线与产业链全景 <small>'+(ck.source||'')+' · '+(ck.updated||'')+'</small></h2>'
  +'<div class=cockpit><div class=panel><h3>美债收益率 / VIX / 美元</h3><table>'+(ck.yields||[]).map(r=>`<tr><td><b>${r.name}</b></td><td>${r.price??'—'}${r.unit||''}</td><td class="${cls(r.pct)}">${sgn(r.pct)}%</td></tr>`).join('')+`</table><small>10年-5年利差 ${ck.spread_10y5y??'—'}%（曲线陡峭度）</small></div>`
  +(ck.chains||[]).map(ch=>`<div class=panel><h3>⛓️ ${ch.name} <span class="${cls(ch.avg_pct)}">${sgn(ch.avg_pct)}%</span></h3>`+ch.layers.map(l=>`<div><small>${l.layer}</small> `+l.stocks.map(x=>`<span class=click onclick="loadStock('${x.code}')"><b>${x.name}</b> <span class="${cls(x.pct)}">${sgn(x.pct)}%</span></span>`).join(' · ')+'</div>').join('')+'</div>').join('')+'</div>';}catch(e){}
  indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:24px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=320 height=48></canvas><small>${i.date||''} ${i.time||''} · 成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('');
@@ -811,7 +811,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-16-cockpit", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-17-news2col", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
