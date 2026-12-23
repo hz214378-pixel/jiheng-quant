@@ -228,6 +228,67 @@ def assets(items):
     with ThreadPoolExecutor(max_workers=6) as ex:
         return list(ex.map(one, items))
 
+
+# ---- AKShare 数据层 (akfamily/akshare, MIT) ----
+# 审计结论: 上游为 MIT 开源财经数据接口库(~950接口,东财/新浪/同花顺等公开源聚合)。
+# 完整库依赖 pandas/lxml/curl_cffi/mini-racer 等重型包, 装进 Render 免费档会显著
+# 拉长构建与冷启动(此前已因启动慢出现502), 且东财 push2 在新加坡机房被拦。
+# 故采用标准库轻量适配: 按 AKShare 接口命名/类目映射到已验证可用的公开源
+# (新浪/Yahoo), 零新增依赖、免密钥、低频缓存, 数据为真实行情。
+AK_CATALOG = [
+    {"interface": "stock_zh_a_spot_sina", "category": "stock", "desc": "A股实时行情排行(新浪)", "status": "已接入"},
+    {"interface": "stock_zh_a_hist_sina", "category": "stock", "desc": "A股日K历史(新浪)", "status": "已接入"},
+    {"interface": "fund_etf_spot_sina", "category": "fund", "desc": "ETF实时行情排行(新浪)", "status": "已接入"},
+    {"interface": "bond_cb_spot_sina", "category": "bond", "desc": "可转债实时行情排行(新浪)", "status": "已接入"},
+    {"interface": "index_stock_cons_sina", "category": "index", "desc": "沪深300成分股实时排行(新浪)", "status": "已接入"},
+    {"interface": "stock_board_area_sina", "category": "stock", "desc": "地域板块排行(新浪)", "status": "已接入"},
+    {"interface": "stock_board_industry_sina", "category": "stock", "desc": "行业板块排行(新浪)", "status": "已接入"},
+    {"interface": "futures_global_spot_yahoo", "category": "futures", "desc": "全球大宗期货(Yahoo)", "status": "已接入"},
+    {"interface": "crypto_spot_yahoo", "category": "crypto", "desc": "虚拟资产现货(Yahoo)", "status": "已接入"},
+    {"interface": "macro_treasury_yahoo", "category": "macro", "desc": "美债收益率(Yahoo)", "status": "已接入"},
+    {"interface": "news_cctv_sina", "category": "news", "desc": "财经快讯(新浪滚动)", "status": "已接入"},
+    {"interface": "stock_zh_a_spot_em / stock_fund_flow_em 等东财系", "category": "stock", "desc": "东方财富接口", "status": "新加坡机房被拦,待备用源"},
+]
+def _node_rank(node, num=10):
+    rows = jget(f"https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num={num}&sort=changepercent&asc=0&node={node}&symbol=&_s_r_a=page", 8)
+    out = []
+    for x in rows:
+        try:
+            out.append({"code": x.get("code",""), "name": x.get("name",""),
+                        "price": float(x.get("trade") or 0), "pct": round(float(x.get("changepercent") or 0),2),
+                        "amount": float(x.get("amount") or 0), "turnover": float(x.get("turnoverratio") or 0),
+                        "ticktime": x.get("ticktime",""), "data_date": bjdate()})
+        except Exception:
+            continue
+    return out
+def ak_fund_etf_spot():
+    return _node_rank("etf_hq_fund", 10)
+def ak_bond_cb_spot():
+    return _node_rank("hskzz_z", 10)
+def ak_index_cons():
+    return _node_rank("hs300", 10)
+def ak_board_area():
+    txt = raw("https://money.finance.sina.com.cn/q/view/newFLJK.php?param=area", 15, "gbk")
+    rows = []
+    for v in re.findall(r':"([^"]+)"', txt):
+        pp = v.split(",")
+        if len(pp) >= 13:
+            rows.append({"name": pp[1], "count": int(float(pp[2])), "pct": round(float(pp[5]),2),
+                         "amount": float(pp[7]), "leader_code": pp[8][-6:], "leader": pp[12],
+                         "data_date": bjdate(), "data_time": bj()})
+    rows.sort(key=lambda x: x["pct"], reverse=True)
+    return rows[:10]
+def akshare_bundle():
+    def safe(fn):
+        try: return fn()
+        except Exception: return []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        f1 = ex.submit(safe, ak_fund_etf_spot); f2 = ex.submit(safe, ak_bond_cb_spot)
+        f3 = ex.submit(safe, ak_index_cons); f4 = ex.submit(safe, ak_board_area)
+        return {"source": "AKShare数据层(标准库适配·新浪公开源)", "catalog": AK_CATALOG,
+                "etf": f1.result(timeout=8), "cb": f2.result(timeout=8),
+                "hs300": f3.result(timeout=8), "area": f4.result(timeout=8), "updated": bjfull()}
+
 # ---- 10 equation fusion factors (concept models, real data) ----
 import math
 def clamp(v, lo=0, hi=100):
@@ -454,10 +515,10 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class="card third" data-sec="虚拟资产"><h2>虚拟资产 <small id=cryptoTime></small></h2><div id=crypto>加载中…</div><small>虚拟资产波动大，风险自担。</small></section>
 <section class="card wide" data-sec="情绪周期"><h2>情绪周期 <small>涨停强势 · 情绪分 · 方程式融合</small></h2><div id=emotionCycle>加载中…</div><div id=cycleEq style="margin-top:14px"></div></section>
 <section class="card wide" data-sec="VIP消息"><h2>👑 VIP消息</h2><div style="line-height:1.9;font-size:16px"><p>重要消息档 <b style="color:#ffd166">168元/月</b> · 一般档 <b style="color:#7ee7ff">68元/月</b></p><p>公开版只显示说明，不显示VIP一手消息内容。开通请联系主人确认后发开通码；数据板块对所有人免费只读。</p><small>股市有风险，投资需谨慎。</small></div></section>
-<section class="card wide" data-sec="全栈数据"><h2>全栈数据 <small>公开数据源目录 · 实时状态</small></h2><div id=fullstack>加载中…</div></section>
+<section class="card wide" data-sec="全栈数据"><h2>全栈数据 · AKShare数据层 <small>akfamily/akshare 接口类目 · 实时状态</small></h2><div id=fullstack>加载中…</div><div id=akshare>加载中…</div></section>
 <section class="card wide" data-sec="策略蒸馏"><h2>🧬 策略蒸馏</h2><div style="line-height:1.9;font-size:16px"><p>主人专属板块，公开版不显示交割单、假设与回测证据。</p><p>真跑蒸馏需实盘交割单与L2逐笔数据，无数据不编收益。</p><small>股市有风险，投资需谨慎。</small></div></section>
 </main>
-<footer>玑衡 JIHENG Quant 公开终端 · 数据源 新浪行情/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
+<footer>玑衡 JIHENG Quant 公开终端 · 数据源 AKShare数据层(新浪)/Yahoo/外媒RSS · 每15秒自动刷新 · 股市有风险，投资需谨慎</footer>
 <script>
 const secs=['大盘总览','行情K线·个股','选股池','情绪周期','题材涨停','重要新闻','VIP消息','财经日历','大宗商品','虚拟资产','全栈数据','策略蒸馏'];
 let _fs=+localStorage.getItem('jiheng-font')||16;document.documentElement.style.fontSize=_fs+'px';
@@ -527,7 +588,13 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
  themeAll.innerHTML='<small>数据 '+(d.freshness?d.freshness.themes:d.updated)+' 北京时间</small><table><tr><th>行业</th><th>涨幅</th><th>衰减R</th><th>传染</th><th>领涨</th></tr>'+(d.themes||[]).map(t=>`<tr class=click onclick="loadStock('${t.leader_code}')"><td>${t.name}</td><td class="${cls(t.pct)}">${sgn(t.pct)}%</td><td>${t.decay_r??'—'}</td><td>${t.contagion??'—'}</td><td>${t.leader}</td></tr>`).join('')+'</table>';
  emotion.innerHTML=`<div class=bar style="height:14px"><i style="width:${d.emotion.score}%"></i></div><p>情绪分 <b style="font-size:30px;color:#00f5a0">${d.emotion.score}</b> · 涨停强势 ${d.emotion.limitUp}只 · <small>${d.emotion.note}</small></p>`;
  emotionCycle.innerHTML=emotion.innerHTML+`<p>涨停强势 ${d.emotion.limitUp}只 · 异动入池 ${d.pool.length}只 · 最强题材 ${d.themes[0]?d.themes[0].name+' '+sgn(d.themes[0].pct)+'%':'—'} · 数据 ${d.updated} 北京时间</p>`;cycleEq.innerHTML=eqHtml(radarData);
- fullstack.innerHTML='<table><tr><th>数据</th><th>条数/状态</th><th>更新(北京)</th></tr>'+[['指数',d.indices.length],['题材行业',(d.themes||[]).length],['选股池',d.pool.length],['涨停强势',d.limitup.length],['国内新闻',d.news_cn.length],['国外新闻',d.news_en.length],['财经日历',d.calendar.length],['大宗商品',d.commodities.length],['虚拟资产',d.crypto.length]].map(a=>`<tr><td>${a[0]}</td><td>${a[1]}</td><td>${d.updated}</td></tr>`).join('')+'</table><small>数据源：新浪行情/排行/新闻 + Yahoo K线/大宗/虚拟币 + 外媒RSS，公开免密钥，实时刷新。</small>';
+ fullstack.innerHTML='<table><tr><th>数据</th><th>条数/状态</th><th>更新(北京)</th></tr>'+[['指数',d.indices.length],['题材行业',(d.themes||[]).length],['选股池',d.pool.length],['涨停强势',d.limitup.length],['国内新闻',d.news_cn.length],['国外新闻',d.news_en.length],['财经日历',d.calendar.length],['大宗商品',d.commodities.length],['虚拟资产',d.crypto.length],['AKShare ETF排行',(d.akshare?.etf||[]).length],['AKShare 可转债',(d.akshare?.cb||[]).length],['AKShare 沪深300成分',(d.akshare?.hs300||[]).length],['AKShare 地域板块',(d.akshare?.area||[]).length]].map(a=>`<tr><td>${a[0]}</td><td>${a[1]}</td><td>${d.updated}</td></tr>`).join('')+'</table><small>数据源：AKShare数据层(新浪公开源适配) + Yahoo K线/大宗/虚拟币 + 外媒RSS，公开免密钥，实时刷新。</small>';
+ try{let ak=d.akshare||{};let akTbl=(t,rows)=>`<div class=panel><h3>${t}</h3><table>`+(rows||[]).slice(0,8).map(r=>`<tr><td><b>${r.name}</b> <small>${r.code||r.leader||''}</small></td><td class="${cls(r.pct)}">${sgn(r.pct)}%</td><td>${r.price??''}</td></tr>`).join('')+'</table></div>';
+ akshare.innerHTML='<h2 style="font-size:17px;margin-top:16px">📚 AKShare 接口数据 <small>'+(ak.source||'')+' · '+(ak.updated||d.updated)+'</small></h2><div class=cockpit>'
+ +akTbl('ETF实时排行 fund_etf_spot',ak.etf)+akTbl('可转债排行 bond_cb_spot',ak.cb)
+ +akTbl('沪深300成分 index_stock_cons',ak.hs300)+akTbl('地域板块 stock_board_area',ak.area)+'</div>'
+ +'<details style="margin-top:12px"><summary style="cursor:pointer;color:#7ee7ff">AKShare 接口目录(已接入/待备用源)</summary><table><tr><th>接口</th><th>类目</th><th>说明</th><th>状态</th></tr>'
+ +(ak.catalog||[]).map(c=>`<tr><td>${c.interface}</td><td>${c.category}</td><td style="text-align:left">${c.desc}</td><td>${c.status}</td></tr>`).join('')+'</table></details>';}catch(e){}
  indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:24px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=320 height=48></canvas><small>${i.date||''} ${i.time||''} · 成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('');
  d.indices.forEach((it,n)=>{let c=document.getElementById('sp'+n);if(!c||!it.spark||it.spark.length<2)return;let x=c.getContext('2d'),a=it.spark,hi=Math.max(...a),lo=Math.min(...a);x.strokeStyle=it.pct>=0?'#ff3860':'#00e676';x.lineWidth=2;x.beginPath();a.forEach((v,i)=>{let px=i/(a.length-1)*314+3,py=43-(v-lo)/((hi-lo)||1)*38;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
@@ -683,7 +750,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-11-mobilefix", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-12-akshare", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -691,6 +758,16 @@ class H(BaseHTTPRequestHandler):
             elif u.path in ("/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/favicon.ico"):
                 size = {"192": 192, "512": 512}.get(re.search(r"(\d+)", u.path).group(1), 180) if re.search(r"\d+", u.path) else 180
                 self.sendb(icon_png(size, "maskable" in u.path), "image/png")
+            elif u.path == "/api/akshare":
+                ds = q.get("dataset", ["all"])[0]
+                if ds == "catalog":
+                    self.sendj({"catalog": AK_CATALOG, "updated": bjfull()})
+                elif ds in ("etf", "cb", "hs300", "area"):
+                    fn = {"etf": ak_fund_etf_spot, "cb": ak_bond_cb_spot,
+                          "hs300": ak_index_cons, "area": ak_board_area}[ds]
+                    self.sendj({"dataset": ds, "rows": fn(), "updated": bjfull()})
+                else:
+                    self.sendj(akshare_bundle())
             elif u.path == "/api/search":
                 self.sendj({"results": search_stocks(q.get("q", [""])[0])})
             elif u.path == "/api/stock":
@@ -730,7 +807,7 @@ class H(BaseHTTPRequestHandler):
                     f_cal = ex.submit(safe, calendar, [])
                     f_comm = ex.submit(safe, lambda: assets(COMMODITIES), [])
                     f_crypto = ex.submit(safe, lambda: assets(CRYPTO), [])
-                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), [])
+                    f_themes = ex.submit(safe, themes, []); f_treas = ex.submit(safe, lambda: assets(TREASURY), []); f_fund = ex.submit(safe, fund_curve, []); f_watch = ex.submit(safe, lambda: list(sina_quote(WATCH).values()), []); f_ak = ex.submit(safe, akshare_bundle, {})
                     indices = _res(f_idx, [], 8); pool, limit = _res(f_pool, ([], []), 8); news_cn = _res(f_cn, []); news_en = _res(f_en, [])
                     theme_list = _res(f_themes, [])
                     # equation fusion for pool (parallel klines, cached)
@@ -765,7 +842,7 @@ class H(BaseHTTPRequestHandler):
                     cal = _res(f_cal, []); comm = _res(f_comm, []); crypto = _res(f_crypto, [])
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
                 main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
-                self.sendj({"treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
+                self.sendj({"akshare": _res(f_ak, {}, 9), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
                             "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
