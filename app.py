@@ -755,7 +755,7 @@ document.querySelectorAll('.news-scroll').forEach(box=>{
 });
 let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.hidden)return;_loading=true;try{let d=await j('/api/board');
  status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新 · 题材 '+(d.freshness?d.freshness.themes:'')+' · 涨停 '+(d.freshness?d.freshness.limitup:'');
- [commTime,cryptoTime,newsCnTime,newsEnTime].forEach(e=>e.textContent='更新 '+d.updated);
+ [commTime,cryptoTime].forEach(e=>e.textContent='更新 '+d.updated);const _newsSync='更新 北京时间 '+d.updated;newsCnTime.textContent=_newsSync;newsEnTime.textContent=_newsSync;
  strip.innerHTML=`<div><b>${d.emotion.score}</b>情绪分</div><div><b>${d.market_fusion??'—'}</b>方程融合</div><div><b>${d.emotion.limitUp}</b>涨停强势</div><div><b>${d.pool.length}</b>异动入池</div><div><b>${d.themes[0]?sgn(d.themes[0].pct)+'%':'—'}</b>最强题材</div><div><b>${d.updated}</b>更新(北京)</div>`;
  radarData=d.market_eq||[];drawRadar();marketEq.innerHTML=eqHtml(radarData);
  themes.innerHTML=(d.themes||[]).slice(0,3).map((t,i)=>`<div class=theme onclick="loadStock('${t.leader_code}')"><span style="color:#ffd166;font-weight:700">TOP ${i+1}</span> <span class="${cls(t.pct)}">${sgn(t.pct)}%</span><h3>${t.name}</h3><small>${t.count}只成分 · 成交额 ${(t.amount/1e8).toFixed(1)}亿</small><p>核心股 <b>${t.leader}</b> ${t.leader_code} <span class="${cls(t.leader_pct)}">${sgn(t.leader_pct)}%</span></p><small>热度衰减R ${t.decay_r??'—'} · 联动传染 ${t.contagion??'—'}</small></div>`).join('')||'题材加载中…';
@@ -854,7 +854,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v25-allnet-filter';
+const CACHE='jiheng-shell-v26-news-sync';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -932,7 +932,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-25-allnet-filter", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-26-news-sync", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
