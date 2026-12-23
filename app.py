@@ -143,15 +143,15 @@ def pool_and_limit():
         pool += [x for x in cands if x["code"] not in seen and x["pct"] > 1.5 and x["amount"] > 1e8][:12-len(pool)]
     return pool, limit[:30]
 
-def themes():
-    txt = raw("https://money.finance.sina.com.cn/q/view/newFLJK.php?param=industry", 5, "gbk")
+def _themes_compute():
+    txt = raw("https://money.finance.sina.com.cn/q/view/newFLJK.php?param=industry", 60, "gbk")
     rows = []
     for v in re.findall(r':"([^"]+)"', txt):
         p = v.split(",")
         if len(p) >= 13:
-            rows.append({"name": p[1], "count": int(float(p[2])), "pct": round(float(p[5]), 2),
-                         "amount": float(p[7]), "leader_code": p[8][-6:],
-                         "leader_pct": round(float(p[9]), 2), "leader_price": float(p[10]),
+            rows.append({"name": p[1], "count": int(float(p[2] or 0)), "pct": round(float(p[5] or 0), 2),
+                         "amount": float(p[7] or 0), "leader_code": p[8][-6:],
+                         "leader_pct": round(float(p[9] or 0), 2), "leader_price": float(p[10] or 0),
                          "leader": p[12]})
     rows.sort(key=lambda x: x["pct"], reverse=True)
     rows = rows[:14]
@@ -316,11 +316,24 @@ def calendar():
         country = (e.findtext("country") or "").strip()
         if impact not in ("High", "Medium") or country not in ("USD", "CNY", "EUR", "JPY", "GBP"):
             continue
+        _date = (e.findtext("date") or "").strip(); _time = (e.findtext("time") or "").strip()
+        _bj_date, _bj_time = "", ""
+        try:
+            import datetime as _dt2
+            from zoneinfo import ZoneInfo as _ZI2
+            _t = _time.lower().replace(" ", "")
+            _fmt = "%m-%d-%Y %I:%M%p" if ("am" in _t or "pm" in _t) else "%m-%d-%Y %H:%M"
+            _et = _dt2.datetime.strptime(_date + " " + _t, _fmt).replace(tzinfo=_ZI2("America/New_York"))
+            _bj = _et.astimezone(_ZI2("Asia/Shanghai"))
+            _bj_date, _bj_time = _bj.strftime("%Y-%m-%d"), _bj.strftime("%H:%M")
+        except Exception:
+            pass
         out.append({"title": (e.findtext("title") or "").strip(), "country": country,
-                    "date": (e.findtext("date") or "").strip(), "time": (e.findtext("time") or "").strip(),
+                    "date": _date, "time": _time, "bj_date": _bj_date, "bj_time": _bj_time,
                     "impact": "高" if impact == "High" else "中",
                     "forecast": (e.findtext("forecast") or "").strip(),
-                    "previous": (e.findtext("previous") or "").strip()})
+                    "previous": (e.findtext("previous") or "").strip(),
+                    "actual": (e.findtext("actual") or "").strip()})
     # drop events before yesterday (source dates are US Eastern); keep today onwards first
     import datetime as _dt
     try:
@@ -331,7 +344,8 @@ def calendar():
     def _d(e):
         try: return _dt.datetime.strptime(e["date"], "%m-%d-%Y").date()
         except Exception: return _today
-    out = [e for e in out if _d(e) >= _today]
+    import datetime as _dt3
+    out = [e for e in out if _d(e) >= _today - _dt3.timedelta(days=1)]
     out.sort(key=_d)
     return out[:40]
 
@@ -354,6 +368,32 @@ def assets(items):
         return list(ex.map(one, items))
 
 
+# 缓存先显+后台更新：有缓存立即返回，过期后台刷新，单路慢不拖整页
+_SWR = {}
+_SWR_LOCK = threading.Lock()
+def _swr(key, fn, ttl=60):
+    now = time.time()
+    with _SWR_LOCK:
+        hit = _SWR.get(key)
+    if hit:
+        if now - hit[0] > ttl and not hit[2]:
+            with _SWR_LOCK:
+                _SWR[key] = (hit[0], hit[1], True)
+            def _bg():
+                try:
+                    val = fn()
+                    with _SWR_LOCK:
+                        _SWR[key] = (time.time(), val, False)
+                except Exception:
+                    with _SWR_LOCK:
+                        cur = _SWR.get(key)
+                        if cur: _SWR[key] = (cur[0], cur[1], False)
+            threading.Thread(target=_bg, daemon=True).start()
+        return hit[1]
+    val = fn()
+    with _SWR_LOCK:
+        _SWR[key] = (time.time(), val, False)
+    return val
 # ---- 资金风向 / 风险雷达 (东方财富数据中心公开接口) ----
 def _dc(report, columns, sort, sort_type=-1, size=10, filt=None, ttl=300):
     import urllib.parse as _up
@@ -363,7 +403,7 @@ def _dc(report, columns, sort, sort_type=-1, size=10, filt=None, ttl=300):
     u = "https://datacenter-web.eastmoney.com/api/data/v1/get?" + _up.urlencode(q)
     d = jget(u, ttl, "https://data.eastmoney.com/")
     return ((d.get("result") or {}).get("data") or [])
-def money_flow_bundle():
+def _money_flow_bundle_compute():
     out = {"source": "东方财富数据中心/互联互通公开接口", "updated": bjfull(), "lhb": [], "margin": None, "south": None, "north_note": "北向/南向净买额盘中披露已停止，以盘后公布为准，暂无可靠实时数据不展示估算"}
     try:
         rows = _dc("RPTA_RZRQ_LSHJ", "DIM_DATE,RZYE,RZMRE,RZCHE,RZJME,RQYE", "DIM_DATE", -1, 1)
@@ -466,7 +506,7 @@ def lhb_seats(name_map=None):
     except Exception:
         pass
     return {"date": latest, "rows": pick}
-def risk_bundle():
+def _risk_bundle_compute():
     import datetime as _dt
     out = {"source": "东方财富数据中心公开接口", "updated": bjfull(), "lift": [], "predict": []}
     today = bjdate()
@@ -503,7 +543,7 @@ def risk_bundle():
     except Exception:
         pass
     return out
-def ipo_bundle():
+def _ipo_bundle_compute():
     import datetime as _dt
     out = {"source": "东方财富数据中心新股申购公开接口", "updated": bjfull(), "rows": []}
     start = (_dt.date.fromisoformat(bjdate()) - _dt.timedelta(days=7)).isoformat()
@@ -527,9 +567,17 @@ NIGHT = [("标普500","^GSPC","点"),("纳斯达克","^IXIC","点"),("道琼斯"
          ("恒生指数","^HSI","点"),("A50联动ETF 2823.HK","2823.HK","港元"),
          ("中国A股ETF ASHR(美股时段)","ASHR","美元"),("中国大盘ETF FXI(美股时段)","FXI","美元"),
          ("美元指数","DX-Y.NYB","点"),("COMEX黄金","GC=F","美元/盎司"),("WTI原油","CL=F","美元/桶")]
-def night_bundle():
+def _night_bundle_compute():
     return {"source": "Yahoo公开行情", "updated": bjfull(), "rows": assets(NIGHT),
             "note": "A50期货无免费实时源，用安硕A50 ETF(2823.HK)与美股时段中国ETF联动参考，不预测开盘涨跌"}
+def akshare_bundle(): return _swr("akshare", _akshare_bundle_compute, 60)
+def openbb_bundle(): return _swr("openbb", _openbb_bundle_compute, 60)
+def cockpit_bundle(): return _swr("cockpit", _cockpit_bundle_compute, 120)
+def themes(): return _swr("themes", _themes_compute, 60)
+def money_flow_bundle(): return _swr("money_flow", _money_flow_bundle_compute, 60)
+def risk_bundle(): return _swr("risk", _risk_bundle_compute, 300)
+def ipo_bundle(): return _swr("ipo", _ipo_bundle_compute, 600)
+def night_bundle(): return _swr("night", _night_bundle_compute, 30)
 # ---- AKShare 数据层 (akfamily/akshare, MIT) ----
 # 审计结论: 上游为 MIT 开源财经数据接口库(~950接口,东财/新浪/同花顺等公开源聚合)。
 # 完整库依赖 pandas/lxml/curl_cffi/mini-racer 等重型包, 装进 Render 免费档会显著
@@ -579,7 +627,7 @@ def ak_board_area():
                          "data_date": bjdate(), "data_time": bj()})
     rows.sort(key=lambda x: x["pct"], reverse=True)
     return rows[:10]
-def akshare_bundle():
+def _akshare_bundle_compute():
     def safe(fn):
         try: return fn()
         except Exception: return []
@@ -607,7 +655,7 @@ OB_CATALOG=[
 OB_INDEX=[("标普500","^GSPC","点"),("纳斯达克","^IXIC","点"),("道琼斯","^DJI","点"),("恒生指数","^HSI","点"),("日经225","^N225","点"),("德国DAX","^GDAXI","点")]
 OB_EQUITY=[("苹果 AAPL","AAPL","美元"),("微软 MSFT","MSFT","美元"),("英伟达 NVDA","NVDA","美元"),("亚马逊 AMZN","AMZN","美元"),("谷歌 GOOGL","GOOGL","美元"),("Meta META","META","美元"),("特斯拉 TSLA","TSLA","美元")]
 OB_FX=[("美元/人民币","CNY=X",""),("欧元/美元","EURUSD=X",""),("美元/日元","JPY=X",""),("英镑/美元","GBPUSD=X","")]
-def openbb_bundle():
+def _openbb_bundle_compute():
     with ThreadPoolExecutor(max_workers=3) as ex:
         f1=ex.submit(assets,OB_INDEX); f2=ex.submit(assets,OB_EQUITY); f3=ex.submit(assets,OB_FX)
         def g(f):
@@ -713,7 +761,7 @@ CHAINS={"半导体":[("上游 设备/材料",["002371","688012"]),("中游 制�
 "新能源车":[("上游 锂电材料",["002460","300750"]),("中游 电池/电机",["300750","002594"]),("下游 整车",["002594","601633"])],
 "机器人":[("上游 减速器/电机",["688017","002472"]),("中游 本体",["300124","002747"]),("下游 集成应用",["300024","002698"])],
 "创新药":[("上游 CXO",["603259","300759"]),("中游 研发",["688235","688180"]),("下游 商业化",["600276","688331"])]}
-def cockpit_bundle():
+def _cockpit_bundle_compute():
     y=assets(YIELD)
     ymap={r["name"]:r.get("price") for r in y}
     spread=None
@@ -813,14 +861,14 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1!important}}
-.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
+.ticker{overflow:hidden;white-space:nowrap;padding:12px 2px;margin-bottom:14px;border-bottom:1px solid #17507e66;font-size:14px}.ticker-in{display:inline-block;animation:tickmove 30s linear infinite}.ticker:active .ticker-in{animation-play-state:paused}@keyframes tickmove{from{transform:translateX(0)}to{transform:translateX(-50%)}}.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
 <div id=installTip></div>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
 <main class=grid>
-<section class="card wide" data-sec="大盘总览"><h2>大盘总览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2>
+<section class="card wide" data-sec="大盘总览"><h2>大盘总览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2><div id=dataTicker class=ticker style="display:none"></div>
 <div id=cockpitTop style="margin-bottom:14px">🧭 市场驾驶舱加载中…</div><div class=strip id=strip><div>加载中…</div></div>
 <div class=radarwrap><canvas id=radar width=420 height=420></canvas>
 <div style="flex:1;min-width:260px"><h2 style="font-size:17px">🧮 市场方程式融合 · 10模型因子</h2><div id=marketEq>加载中…</div>
@@ -866,7 +914,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <section class="card wide" data-sec="夜盘联动"><h2>🌙 夜盘联动 <small id=nightTime></small></h2><div id=nightLink>加载中…</div></section>
 <section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻</h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn>加载中…</div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn>加载中…</div></div></div></div></section>
 
-<section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal>加载中…</div></section>
+<section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=calTicker class=ticker style="display:none"></div><div id=cal>加载中…</div></section>
 <section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm>加载中…</div></section>
 <section class="card third" data-sec="虚拟资产"><h2>虚拟资产 <small id=cryptoTime></small></h2><div id=crypto>加载中…</div><small>虚拟资产波动大，风险自担。</small></section>
 <section class="card wide" data-sec="情绪周期"><h2>情绪周期 <small>涨停强势 · 情绪分 · 方程式融合</small></h2><div id=emotionCycle>加载中…</div><div id=cycleEq style="margin-top:14px"></div></section>
@@ -958,7 +1006,7 @@ document.querySelectorAll('.news-scroll').forEach(box=>{
    requestAnimationFrame(tick);
  })();
 });
-let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.hidden)return;_loading=true;try{let d=await j('/api/board');
+let _loading=false,_newsHash='';function renderBoard(d){try{
  status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新 · 题材 '+(d.freshness?d.freshness.themes:'')+' · 涨停 '+(d.freshness?d.freshness.limitup:'');
  [commTime,cryptoTime].forEach(e=>e.textContent='更新 '+d.updated);const _newsSync='更新 北京时间 '+d.updated;newsCnTime.textContent=_newsSync;newsEnTime.textContent=_newsSync;
  strip.innerHTML=`<div><b>${d.emotion.score}</b>情绪分</div><div><b>${d.market_fusion??'—'}</b>方程融合</div><div><b>${d.emotion.limitUp}</b>涨停强势</div><div><b>${d.pool.length}</b>异动入池</div><div><b>${d.themes[0]?sgn(d.themes[0].pct)+'%':'—'}</b>最强题材</div><div><b>${d.updated}</b>更新(北京)</div>`;
@@ -989,6 +1037,12 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
  let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
  cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.slice(0,18).map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
+ try{let _today=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+  let ev=(d.calendar||[]).filter(e=>e.bj_date==_today&&(e.impact=='高'||/CPI|Non-Farm|FOMC|Federal Funds|LPR|GDP|PCE|Unemployment|议息|非农/i.test(e.title)));
+  let html=ev.length?'<div class=ticker-in>'+(ev.map(e=>{let act=e.actual?`<b style="color:#00f5a0">公布 ${esc(e.actual)}</b>`:'<b style="color:#ffb020">待公布</b>';
+    let dir='';if(e.actual&&e.forecast){let a=parseFloat(e.actual),f=parseFloat(e.forecast);if(!isNaN(a)&&!isNaN(f))dir=a>f?' <span style="color:#ff3860">超预期</span>':a<f?' <span style="color:#00e676">不及预期</span>':' <span>符合预期</span>'}
+    return `📢 <b>${esc(e.country)} ${esc(e.title)}</b> 北京时间 ${e.bj_time} 公布 · 前值 ${esc(e.previous||'—')} · 预期 ${esc(e.forecast||'—')} · ${act}${dir}`}).join('　　｜　　')+'　　｜　　').repeat(2)+'</div>':'';
+  [dataTicker,calTicker].forEach(el=>{el.innerHTML=html;el.style.display=ev.length?'block':'none'});}catch(e){}
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
 
  try{let mf=d.money_flow||{};moneyTime.textContent='更新 北京时间 '+d.updated;
@@ -1061,7 +1115,11 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
   chain.innerHTML=(d.chain||[]).map((c2,i)=>`<span>${c2}</span>${i<2?'<b style="color:#00f5a0">→</b>':''}`).join('');
  }catch(e){}
 
- }catch(e){status.textContent='数据加载失败，自动重试中';setTimeout(loadAll,5000)}finally{_loading=false}}
+ }catch(e){console.warn('render',e)}}
+async function loadAll(){if(_loading||document.hidden)return;_loading=true;
+ try{let c=localStorage.getItem('jiheng_board_cache');if(c){let cd=JSON.parse(c);if(cd&&cd.updated)renderBoard(cd)}}catch(e){}
+ try{let d=await j('/api/board');renderBoard(d);try{localStorage.setItem('jiheng_board_cache',JSON.stringify(d))}catch(e){}}
+ catch(e){status.textContent='数据加载失败，自动重试中';setTimeout(loadAll,5000)}finally{_loading=false}}
 loadStock();loadAll();setInterval(loadAll,15000);setInterval(()=>{if(!document.hidden&&!document.querySelector('[data-sec="行情K线·个股"]').classList.contains('hide'))loadStock()},10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadAll();loadStock()}});
 window.addEventListener('focus',()=>{loadAll();loadStock()});
@@ -1107,7 +1165,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v33-pool-cyb';
+const CACHE='jiheng-shell-v36-data-ticker';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1185,7 +1243,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-33-pool-cyb", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-36-data-ticker", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -1264,7 +1322,7 @@ class H(BaseHTTPRequestHandler):
                         return it
                     with ThreadPoolExecutor(max_workers=20) as ex2:
                         try:
-                            pool = list(ex2.map(enrich, pool, timeout=4))
+                            pool = list(ex2.map(enrich, pool, timeout=2.5))
                         except Exception:
                             for _it in pool:
                                 _it.setdefault("eq", 50); _it.setdefault("factors", []); _it.setdefault("ind", {})
@@ -1281,7 +1339,7 @@ class H(BaseHTTPRequestHandler):
                     cal = _res(f_cal, []); comm = _res(f_comm, []); crypto = _res(f_crypto, [])
                 score = min(100, max(0, 35 + len(limit) + len(pool)))
                 main_inflow = round(sum(x["amount"]*(1 if x["pct"]>0 else -1) for x in pool)/1e8,1)
-                self.sendj({"akshare": _res(f_ak, {}, 9), "openbb": _res(f_ob, {}, 9), "cockpit": _res(f_ck, {}, 9), "money_flow": _res(f_mf, {}, 9), "risk": _res(f_rk, {}, 9), "ipo": _res(f_ipo, {}, 9), "night": _res(f_night, {}, 9), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
+                self.sendj({"akshare": _res(f_ak, {}, 4), "openbb": _res(f_ob, {}, 4), "cockpit": _res(f_ck, {}, 4), "money_flow": _res(f_mf, {}, 4), "risk": _res(f_rk, {}, 4), "ipo": _res(f_ipo, {}, 4), "night": _res(f_night, {}, 4), "treasury": _res(f_treas, []), "fund_curve": _res(f_fund, []), "watchlist": _res(f_watch, []), "main_inflow_est": main_inflow, "chain": chain_for(theme_list[0]["name"]) if theme_list else [], "indices": indices, "themes": theme_list, "pool": pool, "limitup": limit,
                             "news_cn": news_cn, "news_en": news_en, "calendar": cal,
                             "commodities": comm, "crypto": crypto,
                             "market_eq": market_eq, "market_fusion": market_fusion, "emotion": {"limitUp": len(limit), "score": score,
@@ -1311,6 +1369,9 @@ def _warm():
         sina_quote(["sh000001"])
     except Exception:
         pass
+    for _fn in (money_flow_bundle, risk_bundle, ipo_bundle, night_bundle, akshare_bundle, openbb_bundle, cockpit_bundle):
+        try: _fn()
+        except Exception: pass
     READY["ready"] = True
     READY["warmed_at"] = bjfull()
 
