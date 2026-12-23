@@ -1052,14 +1052,12 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
  let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
  cal.innerHTML='<table><tr><th>事件</th><th>公布时间(北京)</th><th>重要</th><th>公布/预期/前值</th></tr>'+[...d.calendar].slice(-24).reverse().map(e=>`<tr><td>${e.country} ${esc(e.title)}</td><td>${e.bj_date||e.date} ${e.bj_time||e.time}</td><td>${e.impact}</td><td>${e.actual?'<b style="color:#00f5a0">'+esc(e.actual)+'</b>':'待公布'} / ${esc(e.forecast||'—')} / ${esc(e.previous||'—')}</td></tr>`).join('')+'</table><small>含本周历史记录，公布值留档可查</small>';
- try{let _nowBj=new Date(Date.now()+8*3600e3);
-  let ev=(d.calendar||[]).filter(e=>{if(!(e.impact=='高'||/CPI|Non-Farm|FOMC|Federal Funds|LPR|GDP|PCE|Unemployment|议息|非农/i.test(e.title)))return false;
-   if(!e.bj_date)return false;let start=new Date(e.bj_date+'T00:00:00Z');let exp=new Date(start.getTime()+86400e3+9.5*3600e3);
-   while(exp.getUTCDay()==0||exp.getUTCDay()==6)exp=new Date(exp.getTime()+86400e3);
-   return _nowBj>=start&&_nowBj<exp});
-  let html=ev.length?'<div class=ticker-in>'+(ev.map(e=>{let act=e.actual?`<b style="color:#00f5a0">公布 ${esc(e.actual)}</b>`:'<b style="color:#ffb020">待公布</b>';
-    let dir='';if(e.actual&&e.forecast){let a=parseFloat(e.actual),f=parseFloat(e.forecast);if(!isNaN(a)&&!isNaN(f))dir=a>f?' <span style="color:#ff3860">超预期</span>':a<f?' <span style="color:#00e676">不及预期</span>':' <span>符合预期</span>'}
-    return `📢 <b>${esc(e.country)} ${esc(e.title)}</b> 北京时间 ${e.bj_time} 公布 · 前值 ${esc(e.previous||'—')} · 预期 ${esc(e.forecast||'—')} · ${act}${dir}`}).join('　　｜　　')+'　　｜　　').repeat(2)+'</div>':'';
+ try{let _todayBj=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+  // 滚动条铁律：只上当天已公布的重要数据，未公布不上，隔天消失，不堆预告
+  let ev=(d.calendar||[]).filter(e=>(e.impact=='高'||/CPI|Non-Farm|FOMC|Federal Funds|LPR|GDP|PCE|Unemployment|议息|非农/i.test(e.title))&&e.bj_date==_todayBj&&e.actual&&String(e.actual).trim());
+  let html=ev.length?'<div class=ticker-in>'+(ev.map(e=>{
+    let dir='';if(e.forecast){let a=parseFloat(e.actual),f=parseFloat(e.forecast);if(!isNaN(a)&&!isNaN(f))dir=a>f?' <span style="color:#ff3860">超预期</span>':a<f?' <span style="color:#00e676">不及预期</span>':' <span>符合预期</span>'}
+    return `📢 <b>${esc(e.country)} ${esc(e.title)}</b> 北京时间 ${e.bj_time} 已公布 · 公布值 <b style="color:#00f5a0">${esc(e.actual)}</b>${dir}`}).join('　　｜　　')+'　　｜　　').repeat(2)+'</div>':'';
   let _nt=document.getElementById('newsTicker'),_nti=document.getElementById('newsTickerIn');
   if(ev.length){_nti.innerHTML=html.replace(/^<div class=ticker-in>/,'').replace(/<\/div>$/,'');_nt.style.display='flex'}else{_nt.style.display='none'}}catch(e){}
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
@@ -1183,7 +1181,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v43-cache-first';
+const CACHE='jiheng-shell-v44-ticker-today';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1261,7 +1259,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-43-cache-first-noskel-text", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-44-ticker-today-released", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
