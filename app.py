@@ -374,7 +374,74 @@ def money_flow_bundle():
                            "reason": (r.get("EXPLANATION") or "")[:40]} for r in pick]
     except Exception:
         pass
+    try:
+        out["seats"] = lhb_seats({x["code"]: x["name"] for x in out.get("lhb", [])})
+    except Exception:
+        out["seats"] = {"date": "", "rows": []}
     return out
+# 龙虎榜席位榜：公开席位明细聚合，别名仅市场归纳/传闻，非官方确认
+_SEAT_ALIAS = [
+    ("拉萨金融城南环路", "市场归纳“拉萨天团”散户席位（非官方确认）"),
+    ("拉萨东环路", "市场归纳“拉萨天团”散户席位（非官方确认）"),
+    ("拉萨团结路", "市场归纳“拉萨天团”散户席位（非官方确认）"),
+    ("深股通专用", "北向资金通道席位（官方通道名）"),
+    ("沪股通专用", "北向资金通道席位（官方通道名）"),
+    ("机构专用", "机构席位（官方通道名）"),
+    ("中信证券股份有限公司上海溧阳路", "市场传闻关联“章盟主”席位（非官方确认）"),
+    ("国泰君安证券股份有限公司上海江苏路", "市场传闻关联“炒股养家”席位（非官方确认）"),
+    ("华鑫证券有限责任公司上海宛平南路", "市场传闻游资活跃席位（非官方确认）"),
+    ("中国银河证券股份有限公司北京中关村大街", "市场传闻游资活跃席位（非官方确认）"),
+    ("中信证券股份有限公司北京总部", "市场传闻机构/游资活跃席位（非官方确认）"),
+]
+def _seat_alias(name):
+    for k, v in _SEAT_ALIAS:
+        if k in (name or ""):
+            return v
+    return ""
+def lhb_seats(name_map=None):
+    rows = []
+    for rep in ["RPT_BILLBOARD_DAILYDETAILSBUY", "RPT_BILLBOARD_DAILYDETAILSSELL"]:
+        try:
+            rows += _dc(rep, "TRADE_DATE,SECURITY_CODE,OPERATEDEPT_NAME,BUY,SELL,NET",
+                        "TRADE_DATE", -1, 500, ttl=600)
+        except Exception:
+            pass
+    if not rows:
+        return {"date": "", "rows": []}
+    latest = max(str(r.get("TRADE_DATE", ""))[:10] for r in rows)
+    rows = [r for r in rows if str(r.get("TRADE_DATE", ""))[:10] == latest]
+    # 同席位同股去重（买卖榜重复出现）保留净额绝对值最大一条
+    best = {}
+    for r in rows:
+        k = (r.get("OPERATEDEPT_NAME"), r.get("SECURITY_CODE"))
+        if k not in best or abs(r.get("NET") or 0) > abs(best[k].get("NET") or 0):
+            best[k] = r
+    agg = {}
+    for r in best.values():
+        dept = r.get("OPERATEDEPT_NAME") or "未知席位"
+        a = agg.setdefault(dept, {"dept": dept, "alias": _seat_alias(dept), "buy": 0, "sell": 0, "net": 0, "stocks": []})
+        a["buy"] += r.get("BUY") or 0
+        a["sell"] += r.get("SELL") or 0
+        a["net"] += r.get("NET") or ((r.get("BUY") or 0) - (r.get("SELL") or 0))
+        a["stocks"].append({"code": r.get("SECURITY_CODE"),
+                             "name": (name_map or {}).get(r.get("SECURITY_CODE"), r.get("SECURITY_CODE")),
+                             "net": round((r.get("NET") or 0)/1e8, 2)})
+    out = sorted(agg.values(), key=lambda x: x["net"], reverse=True)
+    pick = out[:10] + [x for x in out[-5:] if x not in out[:10]]
+    for a in pick:
+        a["buy"] = round(a["buy"]/1e8, 2); a["sell"] = round(a["sell"]/1e8, 2); a["net"] = round(a["net"]/1e8, 2)
+        a["stocks"] = sorted(a["stocks"], key=lambda x: abs(x["net"]), reverse=True)[:4]
+    try:
+        codes = sorted({x["code"] for a in pick for x in a["stocks"] if x["name"] == x["code"]})
+        if codes:
+            q = sina_quote([sym(c) for c in codes])
+            for a in pick:
+                for x in a["stocks"]:
+                    if x["name"] == x["code"] and q.get(sym(x["code"])):
+                        x["name"] = q[sym(x["code"])]["name"]
+    except Exception:
+        pass
+    return {"date": latest, "rows": pick}
 def risk_bundle():
     import datetime as _dt
     out = {"source": "东方财富数据中心公开接口", "updated": bjfull(), "lift": [], "predict": []}
@@ -721,7 +788,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 .heat div{border-radius:8px;padding:8px;font-size:13px;cursor:pointer}
 .chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{background:#0a2a1a;border:1px solid #00f5a066;border-radius:10px;padding:10px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
-@media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1}}
+@media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1!important}}
 .news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
 </style>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
@@ -909,6 +976,7 @@ let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.h
   +'<div class=panel><h3>融资融券</h3>'+(mf.margin?`<table><tr><td>融资余额</td><td><b>${mf.margin.rzye}亿</b></td></tr><tr><td>融资买入</td><td>${mf.margin.rzmre}亿</td></tr><tr><td>融资偿还</td><td>${mf.margin.rzche}亿</td></tr>${mf.margin.rzjme!=null?`<tr><td>融资净买入</td><td class="${cls(mf.margin.rzjme)}"><b>${sgn(mf.margin.rzjme)}亿</b></td></tr>`:''}</table><small>数据日 ${mf.margin.date}（盘后公布）</small>`:'<p>融资数据暂无</p>')+'</div>'
   +'<div class=panel><h3>ETF风向（涨幅前列）</h3>'+(etf.length?'<table>'+etf.map(r=>`<tr class=click onclick="loadStock('${r.code}')"><td><b>${r.name}</b> <small>${r.code||''}</small></td><td class="${cls(r.pct)}">${sgn(r.pct)}%</td></tr>`).join('')+'</table><small>ETF申赎份额待接入，先看价格风向</small>':'<p>ETF数据暂无</p>')+'</div>'
   +'<div class="panel w2"><h3>龙虎榜净买入/净卖出 '+(mf.lhb_date||'')+'</h3>'+((mf.lhb||[]).length?'<div style="overflow-x:auto"><table><tr><th>股票</th><th>涨幅</th><th>净买入(亿)</th><th>上榜原因</th></tr>'+mf.lhb.map(r=>`<tr class=click onclick="loadStock('${r.code}')"><td><b>${r.name}</b> <small>${r.code}</small></td><td class="${cls(r.pct)}">${sgn(r.pct)}%</td><td class="${cls(r.net)}"><b>${sgn(r.net)}</b></td><td style="text-align:left"><small>${esc(r.reason||'')}</small></td></tr>`).join('')+'</table></div>':'<p>龙虎榜暂无（盘后公布）</p>')+'</div>'
+  +'<div class="panel w2" style="grid-column:span 4"><h3>🏆 龙虎榜名游资席位榜 '+((mf.seats||{}).date||'')+'</h3>'+(((mf.seats||{}).rows||[]).length?'<div style="overflow-x:auto"><table><tr><th>营业部席位</th><th>买入(亿)</th><th>卖出(亿)</th><th>净额(亿)</th><th>上榜股</th></tr>'+mf.seats.rows.map(r=>`<tr><td style="text-align:left"><b>${esc(r.dept)}</b>${r.alias?`<br><small style="color:#ffb020">${esc(r.alias)}</small>`:''}</td><td>${r.buy}</td><td>${r.sell}</td><td class="${cls(r.net)}"><b>${sgn(r.net)}</b></td><td style="text-align:left">${r.stocks.map(x=>`<span style="cursor:pointer" onclick="loadStock('${x.code}')">${esc(x.name)} <span class="${cls(x.net)}">${sgn(x.net)}亿</span></span>`).join('<br>')}</td></tr>`).join('')+'</table></div><small>席位别名为市场归纳/传闻，非官方确认，不代表本人操作；净额为当日龙虎榜公开席位明细聚合。</small>':'<p>席位数据暂无（盘后公布）</p>')+'</div>'
   +'</div><small>钱去哪：南向/融资看杠杆与跨境方向，龙虎榜看游资机构净买，ETF与主力估算看板块风向。来源 '+(mf.source||'')+'</small>';}catch(e){}
  try{let rk=d.risk||{};riskTime.textContent='更新 北京时间 '+d.updated;
   let lv=l=>l=='高'?'#ff3860':l=='中'?'#ffb020':'#7d9db8';
@@ -1015,7 +1083,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v31-four-sections';
+const CACHE='jiheng-shell-v32-lhb-seats';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1093,7 +1161,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-31-four-sections", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-32-lhb-seats", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
