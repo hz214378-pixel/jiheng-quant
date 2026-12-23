@@ -106,18 +106,41 @@ def search_stocks(q):
 def rank(asc=0, num=80, sort="changepercent"):
     return jget(f"https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num={num}&sort={sort}&asc={asc}&node=hs_a&symbol=&_s_r_a=page", 3)
 
+def rank_node(node, num=100):
+    return jget(f"https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num={num}&sort=changepercent&asc=0&node={node}&symbol=&_s_r_a=page", 3)
 def pool_and_limit():
-    rows = rank(0, 100)
-    pool, limit = [], []
-    for s in rows:
-        pct = float(s.get("changepercent") or 0); amt = float(s.get("amount") or 0)
-        item = {"code": s["code"], "name": s["name"], "pct": round(pct, 2),
-                "price": float(s["trade"] or 0), "amount": amt,
-                "ticktime": s.get("ticktime",""), "data_date": bjdate(), "turnover": float(s.get("turnoverratio") or 0), "per": float(s.get("per") or 0), "pb": float(s.get("pb") or 0), "mktcap": float(s.get("mktcap") or 0), "volume": float(s.get("volume") or 0)}
+    # 选股池铁律：只要创业板300/301，不要主板/科创688/北交所，不要权重老登大盘蓝筹（市值>800亿剔除）
+    def _item(s):
+        return {"code": s["code"], "name": s["name"], "pct": round(float(s.get("changepercent") or 0), 2),
+                "price": float(s["trade"] or 0), "amount": float(s.get("amount") or 0),
+                "ticktime": s.get("ticktime",""), "data_date": bjdate(), "turnover": float(s.get("turnoverratio") or 0),
+                "per": float(s.get("per") or 0), "pb": float(s.get("pb") or 0),
+                "mktcap": float(s.get("mktcap") or 0), "volume": float(s.get("volume") or 0)}
+    limit = []
+    for s in rank(0, 100):
+        pct = float(s.get("changepercent") or 0)
         if 9.8 <= pct <= 30 and "ST" not in s["name"]:
-            limit.append(item)
-        if pct > 3 and amt > 2e8 and "ST" not in s["name"] and len(pool) < 20:
-            pool.append(item)
+            limit.append(_item(s))
+    pool = []
+    try:
+        cyb = rank_node("cyb", 120)
+    except Exception:
+        cyb = []
+    cands = []
+    for s in cyb:
+        code = str(s.get("code", ""))
+        if not (code.startswith("300") or code.startswith("301")):
+            continue
+        if "ST" in s["name"] or s["name"][:1] in ("N", "C"):
+            continue
+        mktcap_wan = float(s.get("mktcap") or 0)  # 万元
+        if mktcap_wan > 8000000:  # >800亿权重蓝筹剔除
+            continue
+        cands.append(_item(s))
+    pool = [x for x in cands if x["pct"] > 3 and x["amount"] > 2e8][:20]
+    if len(pool) < 12:
+        seen = {x["code"] for x in pool}
+        pool += [x for x in cands if x["code"] not in seen and x["pct"] > 1.5 and x["amount"] > 1e8][:12-len(pool)]
     return pool, limit[:30]
 
 def themes():
@@ -828,7 +851,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 <div><h2 style="font-size:16px">🧮 个股方程式融合</h2><div id=stockEq></div></div>
 <div><h2 style="font-size:16px">五档盘口</h2><div id=book></div></div></div></section>
 
-<section class="card wide" data-sec="选股池"><h2>选股池 · 方程式融合分排序 <small>资金/量比/换手/估值全展示，点行看K线</small></h2>
+<section class="card wide" data-sec="选股池"><h2>选股池 · 创业板300/301专池 <small>只要创业板，不要主板/科创/北交/权重蓝筹（市值≤800亿）· 方程式融合分排序</small></h2>
 <div style="overflow-x:auto"><table id=poolTable><tr><td>加载中…</td></tr></table></div>
 <small>融合分由10模型因子加权，排名反映当前强度，不是买入信号。</small></section>
 
@@ -1084,7 +1107,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v32-lhb-seats';
+const CACHE='jiheng-shell-v33-pool-cyb';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1162,7 +1185,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-32-lhb-seats", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-33-pool-cyb", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
