@@ -330,7 +330,24 @@ HTML = r"""<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport 
 <meta name=apple-mobile-web-app-title content="玑衡量化">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#01040a;color:#e8f4ff;font-family:"Yuanti SC","YouYuan","幼圆","PingFang SC","Microsoft YaHei",sans-serif;background-image:radial-gradient(900px 500px at 20% -10%,#00f5a022,transparent),radial-gradient(900px 500px at 90% 0,#0077ff22,transparent)}
-header{padding:10px 16px;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;position:sticky;top:0;background:#01040add;backdrop-filter:blur(8px);z-index:9;border-bottom:1px solid #00d9f533}.fontbtns{display:flex;gap:8px}.fontbtns button{width:44px;height:44px;border-radius:50%;background:#071426;border:1px solid #1e4d7a;color:#7ee7ff;font-weight:700}.brand{text-align:center}.brand .sub{color:#7ee7ff;letter-spacing:2px;font-size:13px}.brand h1{font-size:34px}.brand h1 span{color:#00f5a0;-webkit-text-fill-color:#00f5a0;font-size:22px;margin-left:10px}.clockbox{border:1px solid #00f5a066;border-radius:999px;padding:9px 16px;color:#00f5a0;white-space:nowrap}.clockbox b{color:#ffd166}@media(max-width:640px){.brand h1{font-size:28px}.brand .sub{font-size:11px;letter-spacing:1px}.clockbox{padding:7px 10px;font-size:13px}.fontbtns button{width:38px;height:38px}}
+header{padding:10px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;position:sticky;top:0;background:#01040af2;z-index:9;border-bottom:1px solid #00d9f533}
+.fontbtns{display:flex;gap:8px;flex:none}.fontbtns button{width:44px;height:44px;padding:0;border-radius:50%;background:#071426;border:1px solid #1e4d7a;color:#7ee7ff;font-weight:700}
+.brand{text-align:center;min-width:0}.brand .sub{color:#7ee7ff;letter-spacing:2px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand h1{font-size:34px;white-space:nowrap;line-height:1.15}.brand h1 span{color:#00f5a0;-webkit-text-fill-color:#00f5a0;font-size:22px;margin-left:10px}
+.brand small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.headright{display:flex;gap:8px;align-items:center;flex:none}
+.clockbox{border:1px solid #00f5a066;border-radius:999px;padding:9px 16px;color:#00f5a0;white-space:nowrap}.clockbox b{color:#ffd166}
+@media(max-width:640px){
+ header{grid-template-columns:auto 1fr;grid-template-areas:"brand brand" "font right";gap:6px 8px;padding:8px 10px 10px;position:static}
+ .brand{grid-area:brand}.fontbtns{grid-area:font}.headright{grid-area:right;justify-content:flex-end}
+ .brand .sub{font-size:12px;letter-spacing:1px}.brand h1{font-size:30px}.brand h1 span{font-size:19px;margin-left:8px}
+ .brand small{font-size:11px}
+ .fontbtns{gap:6px}.fontbtns button{width:34px;height:34px;font-size:13px}
+ .clockbox{padding:6px 10px;font-size:12px}
+ #installBtn{padding:7px 12px!important;font-size:13px!important;white-space:nowrap}
+ nav{top:0!important}
+ .card{box-shadow:none}
+}
 h1{font-size:26px;margin:0;background:linear-gradient(90deg,#00f5a0,#00d9f5,#ff3860);-webkit-background-clip:text;color:transparent;letter-spacing:1px}
 .live{color:#00f5a0;font-size:13px}.live i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0;box-shadow:0 0 10px #00f5a0;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.3}}
@@ -386,7 +403,7 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1}}
 </style>
-<header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div style="display:flex;gap:8px;align-items:center"><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
+<header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>数据加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
 <div id=installTip></div>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
 <nav id=nav></nav>
@@ -501,7 +518,7 @@ function draw(ks){let x=k.getContext('2d'),W=k.width,H=k.height;x.clearRect(0,0,
  vx.fillStyle='#8fb8d8';vx.font='14px sans-serif';vx.fillText('成交量',55,14)}
 const newsHtml=list=>{let h=list.map(n=>`<div class=newsitem onclick="window.open('${n.url||'#'}')"><small>${n.source} · ${n.time}</small><br>${n.title}</div>`).join('');return h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
-let _loading=false;async function loadAll(){if(_loading)return;_loading=true;try{let d=await j('/api/board');
+let _loading=false,_newsHash='';async function loadAll(){if(_loading||document.hidden)return;_loading=true;try{let d=await j('/api/board');
  status.textContent='已更新 '+d.updated+' 北京时间 · 每15秒刷新 · 题材 '+(d.freshness?d.freshness.themes:'')+' · 涨停 '+(d.freshness?d.freshness.limitup:'');
  [commTime,cryptoTime,newsCnTime,newsEnTime].forEach(e=>e.textContent='更新 '+d.updated);
  strip.innerHTML=`<div><b>${d.emotion.score}</b>情绪分</div><div><b>${d.market_fusion??'—'}</b>方程融合</div><div><b>${d.emotion.limitUp}</b>涨停强势</div><div><b>${d.pool.length}</b>异动入池</div><div><b>${d.themes[0]?sgn(d.themes[0].pct)+'%':'—'}</b>最强题材</div><div><b>${d.updated}</b>更新(北京)</div>`;
@@ -516,7 +533,7 @@ let _loading=false;async function loadAll(){if(_loading)return;_loading=true;try
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
   +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
- newsCn.innerHTML=newsHtml(d.news_cn);newsEn.innerHTML=newsHtml(d.news_en);
+ let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;newsCn.innerHTML=newsHtml(d.news_cn);newsEn.innerHTML=newsHtml(d.news_en)}
  cal.innerHTML='<table><tr><th>事件</th><th>日期</th><th>重要</th><th>预期/前值</th></tr>'+d.calendar.slice(0,18).map(e=>`<tr><td>${e.country} ${e.title}</td><td>${e.date} ${e.time}</td><td>${e.impact}</td><td>${e.forecast||'—'}/${e.previous||'—'}</td></tr>`).join('')+'</table>';
  comm.innerHTML=assetHtml(d.commodities);crypto.innerHTML=assetHtml(d.crypto);
  // cockpit render
@@ -543,7 +560,7 @@ let _loading=false;async function loadAll(){if(_loading)return;_loading=true;try
  }catch(e){}
 
  }catch(e){status.textContent='数据加载失败，自动重试中';setTimeout(loadAll,5000)}finally{_loading=false}}
-loadStock();loadAll();setInterval(loadAll,15000);setInterval(()=>loadStock(),10000);
+loadStock();loadAll();setInterval(loadAll,15000);setInterval(()=>{if(!document.hidden&&!document.querySelector('[data-sec="行情K线·个股"]').classList.contains('hide'))loadStock()},10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadAll();loadStock()}});
 window.addEventListener('focus',()=>{loadAll();loadStock()});
 
@@ -666,7 +683,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-10-owner-ui", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-11-mobilefix", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
