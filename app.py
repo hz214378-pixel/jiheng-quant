@@ -483,6 +483,7 @@ def fetch_article(url):
             t=_clean_text(re.sub(r"(?is)<br\s*/?>"," ",m.group(1)))
             if len(t)<25 or t in seen: continue
             if any(j in t for j in _junk) and len(t)<160: continue
+            if any(k.lower() in t.lower() for k in _INVALID_BODY): continue
             if t.count("http")>1: continue
             seen.add(t);paras.append(t)
             if len(paras)>=40 or sum(len(x) for x in paras)>12000: break
@@ -507,6 +508,7 @@ def fetch_article(url):
         # meta description 公开摘要
         m=re.search(r'(?is)<meta[^>]+(?:name|property)=["\'](?:description|og:description)["\'][^>]+content=["\']([^"\']+)',text)
         desc=_clean_text(_html.unescape(m.group(1))) if m else ""
+        if not _valid_body(desc): desc=""
         out={"ok":bool(desc),"kind":"summary","body":desc,"note":"原文正文不可得（可能付费墙/动态页），以下为公开摘要","url":url}
         _ARTICLE_CACHE[url]=(time.time(),out);return out
     # 国外英文正文译中文要点
@@ -526,21 +528,30 @@ def fetch_article(url):
     _ARTICLE_CACHE[url]=(time.time(),out);return out
 
 
+_INVALID_BODY=("请确保您的浏览器","JavaScript 和 cookie","javascript and cookies","enable javascript","are you a robot","verify you are human","请完成验证","滑动验证","人机验证","access denied","403 forbidden","just a moment","checking your browser","cloudflare","登录后查看","登录后阅读","订阅后阅读","付费后阅读","开通会员后","please enable cookies","browser supports javascript","您的浏览器不支持","请开启javascript","请启用javascript")
+def _valid_body(t):
+    t=(t or "").strip()
+    if len(t)<50: return False
+    low=t.lower()
+    hits=sum(1 for k in _INVALID_BODY if k.lower() in low)
+    if hits and len(t)<600: return False
+    if hits>=2: return False
+    return True
 def _ensure_bodies(out):
     """铁律预检：列表每条必须点开有来源+正文。预抓原文附body，空壳（正文<50字或只有标题）直接过滤不上列表。"""
     def one(n):
         title=(n.get("title") or "").strip(); content=(n.get("content") or "").strip()
         if not title or not (n.get("source") or "").strip():
             return None
-        if len(content)>=200 and content!=title:
+        if len(content)>=200 and content!=title and _valid_body(content):
             n["body"]=content[:4000];n["body_note"]="快讯全文";return n
         d=fetch_article(n.get("url","")) if n.get("url") else {"kind":"summary","body":"","note":"无原文链接"}
         body=(d.get("body") or "").strip()
-        if d.get("kind")=="full" and len(body)>=200:
+        if d.get("kind")=="full" and len(body)>=200 and _valid_body(body):
             n["body"]=body[:4000];n["body_note"]=d.get("note") or "原文正文";return n
-        if len(content)>=50 and content!=title and len(content)>=len(body):
+        if len(content)>=50 and content!=title and _valid_body(content) and len(content)>=len(body):
             n["body"]=content[:4000];n["body_note"]="快讯全文" if d.get("kind")=="flash" else "公开摘要";return n
-        if len(body)>=50 and body!=title:
+        if len(body)>=50 and body!=title and _valid_body(body):
             n["body"]=body[:4000];n["body_note"]=d.get("note") or "公开摘要";return n
         return None
     with ThreadPoolExecutor(max_workers=12) as ex:
@@ -1083,7 +1094,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:12px 7px;
 td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:hover{background:#00f5a011}
 .eqbadge{display:inline-block;background:linear-gradient(90deg,#00b37a,#0077ff);border-radius:8px;padding:2px 9px;font-weight:700;color:#fff}
 .scrollbox{height:380px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}.scrollbox::-webkit-scrollbar{display:none}.scrollin{will-change:scroll-position}
-.timeline{position:relative;margin-left:7px;padding-left:18px;border-left:1px solid #1e5f8a88}.newsitem{position:relative;padding:17px 2px 19px 0;border-bottom:1px solid #102a4433;line-height:1.68;cursor:pointer}.newsitem:before{content:'';position:absolute;left:-24px;top:24px;width:9px;height:9px;border-radius:50%;background:#00f5a0;box-shadow:0 0 8px #00f5a0}.newsitem small{display:block;margin-bottom:6px;color:#7ee7ff}.newsitem b{display:block;color:#fff;font-size:15.5px;font-weight:850;line-height:1.55;letter-spacing:.01em}.newsitem .src{display:inline-block;margin-top:3px;padding:2px 8px;border:1px solid #1e5f8a;border-radius:999px;background:#06223d;color:#8fe9ff;font-weight:800}#readerMeta{display:block;color:#8fe9ff;font-size:15px;font-weight:850;line-height:1.7;margin-bottom:8px}#readerTitle{color:#fff;line-height:1.45}.timeline{margin:0;padding:0;border-left:none}.newsitem{display:flex;gap:12px;padding:18px 2px;border-bottom:1px solid #1b3a5c}.newsitem:before{display:none}.newsitem .nnum{flex:none;width:24px;padding-top:2px;color:#5f7f9d;font-size:17px;font-weight:850;text-align:center}.newsitem .nnum.hot{color:#ff3860}.newsitem .nmain{flex:1;min-width:0}.newsitem b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.newsitem .nmeta{margin-top:8px;color:#7d9db8;font-size:12px;line-height:1.5}.newsitem .src{display:inline;margin:0;padding:0;border:none;background:none;color:#8fe9ff;font-weight:700}@media(max-width:640px){.newsitem{gap:9px;padding:16px 0}.newsitem .nnum{width:20px;font-size:15px}.newsitem b{font-size:14.5px}}.newsitem p{margin:8px 0 0;color:#b9d6ee;font-size:12.5px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#reader{position:fixed;inset:0;background:#01060ee8;z-index:99;display:none;padding:18px;overflow:auto}#reader .box{max-width:760px;margin:40px auto;background:#04101f;border:1px solid #1e5f8a;border-radius:16px;padding:20px;line-height:1.8}#reader button{float:right}
+.timeline{position:relative;margin-left:7px;padding-left:18px;border-left:1px solid #1e5f8a88}.newsitem{position:relative;padding:17px 2px 19px 0;border-bottom:1px solid #102a4433;line-height:1.68;cursor:pointer}.newsitem:before{content:'';position:absolute;left:-24px;top:24px;width:9px;height:9px;border-radius:50%;background:#00f5a0;box-shadow:0 0 8px #00f5a0}.newsitem small{display:block;margin-bottom:6px;color:#7ee7ff}.newsitem b{display:block;color:#fff;font-size:15.5px;font-weight:850;line-height:1.55;letter-spacing:.01em}.newsitem .src{display:inline-block;margin-top:3px;padding:2px 8px;border:1px solid #1e5f8a;border-radius:999px;background:#06223d;color:#8fe9ff;font-weight:800}#readerMeta{display:block;color:#8fe9ff;font-size:15px;font-weight:850;line-height:1.7;margin-bottom:8px}#readerTitle{color:#fff;line-height:1.5;font-size:18px;font-weight:650}.timeline{margin:0;padding:0;border-left:none}.newsitem{display:flex;gap:12px;padding:18px 2px;border-bottom:1px solid #1b3a5c}.newsitem:before{display:none}.newsitem .nnum{flex:none;width:24px;padding-top:2px;color:#5f7f9d;font-size:17px;font-weight:850;text-align:center}.newsitem .nnum.hot{color:#ff3860}.newsitem .nmain{flex:1;min-width:0}.newsitem b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.newsitem .nmeta{margin-top:8px;color:#7d9db8;font-size:12px;line-height:1.5}.newsitem .src{display:inline;margin:0;padding:0;border:none;background:none;color:#8fe9ff;font-weight:700}@media(max-width:640px){.newsitem{gap:9px;padding:16px 0}.newsitem .nnum{width:20px;font-size:15px}.newsitem b{font-size:14.5px}}.newsitem p{margin:8px 0 0;color:#b9d6ee;font-size:12.5px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#reader{position:fixed;inset:0;background:#01060ee8;z-index:99;display:none;padding:18px;overflow:auto}#reader .box{max-width:760px;margin:40px auto;background:#04101f;border:1px solid #1e5f8a;border-radius:16px;padding:20px;line-height:1.8}#reader button{float:right}
 .searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0}
 #suggest div{padding:10px;border-bottom:1px solid #102a44;cursor:pointer}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
@@ -1141,17 +1152,17 @@ section{scroll-margin-top:150px}
 .news-grid{margin-top:6px}
 .news-single{max-width:880px;margin:0 auto;width:100%}
 .news-tabs{display:flex;gap:14px;margin:14px 0 6px}
-.news-tabs button{flex:1;padding:15px 10px;font-size:17px;font-weight:850;border-radius:14px;background:#071426;border:1px solid #1e4d7a;color:#a9cbe8;cursor:pointer}
+.news-tabs button{flex:1;padding:12px 10px;font-size:15px;font-weight:600;border-radius:14px;background:#071426;border:1px solid #1e4d7a;color:#a9cbe8;cursor:pointer}
 .news-tabs button.on{background:linear-gradient(90deg,#00b37a,#0077ff);color:#fff;border-color:transparent}
-.news-single .ntime{display:block;margin:10px 2px 4px;color:#7d9db8;font-size:13px}
+.news-single .ntime{display:block;margin:8px 2px 2px;color:#7d9db8;font-size:12px}
 .news-single .scrollbox{height:min(68vh,660px);padding:0 6px}
-.news-single .newsitem{gap:16px;padding:24px 4px;border-bottom:1px solid #1b3a5c}
-.news-single .newsitem .nnum{width:36px;font-size:20px;padding-top:3px}
-.news-single .newsitem b{font-size:17.5px;line-height:1.65;font-weight:850}
-.news-single .newsitem .nmeta{margin-top:11px;font-size:13.5px;line-height:1.6}
+.news-single .newsitem{gap:12px;padding:16px 4px;border-bottom:1px solid #1b3a5c}
+.news-single .newsitem .nnum{width:28px;font-size:16px;font-weight:600;padding-top:2px}
+.news-single .newsitem b{font-size:15px;line-height:1.55;font-weight:600}
+.news-single .newsitem .nmeta{margin-top:6px;font-size:12px;line-height:1.5}
 .newbadge{display:inline-block;background:#ff3860;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:850;margin-right:8px;vertical-align:2px}
 .news-end{padding:34px 10px 44px;text-align:center;color:#7d9db8;font-size:14.5px;line-height:1.8}
-@media(max-width:640px){.news-single .scrollbox{height:64vh;padding:0 2px}.news-single .newsitem{padding:22px 2px;gap:12px}.news-single .newsitem b{font-size:16.5px}.news-single .newsitem .nnum{width:30px;font-size:18px}.news-tabs button{padding:14px 8px;font-size:16px}}
+@media(max-width:640px){.news-single .scrollbox{height:64vh;padding:0 2px}.news-single .newsitem{padding:15px 2px;gap:10px}.news-single .newsitem b{font-size:15px;line-height:1.55;font-weight:600}.news-single .newsitem .nnum{width:26px;font-size:15px}.news-tabs button{padding:11px 8px;font-size:15px}}
 </style>
 <div id=boot><div class=boot-sub>浩哥的量化看板 · JIHENG QUANT</div><div class=boot-logo>玑衡量化终端</div><div class=boot-tag>18个板块 · 实时行情 · 资金风向 · 龙虎榜游资 · 风险雷达</div><div class=boot-bar><i></i></div><div id=bootMsg>正在连接实时行情…</div><div id=bootTip>首次打开服务器唤醒稍慢，精彩马上就来</div><div class=boot-chips><span>大盘总览</span><span>行情K线·个股</span><span>选股池</span><span>情绪周期</span><span>题材涨停</span><span>资金风向</span><span>龙虎榜游资</span><span>风险雷达</span><span>板块轮动</span><span>每日复盘</span><span>夜盘联动</span><span>重要新闻</span><span>VIP消息</span><span>财经日历</span><span>大宗商品</span><span>虚拟资产</span><span>全栈数据</span><span>策略蒸馏</span></div><button onclick="document.getElementById('boot').classList.add('done')">先看看板块 ›</button></div>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>北京时间 加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
@@ -1295,9 +1306,9 @@ function newsHtml(list,side){
   let today=new Date(Date.now()+8*3600e3).toISOString().slice(5,10);
   let rows=list.map((n,i)=>{
     let isNew=!_newsFirst&&!_seenNews.has(side+'|'+n.title);
-    let tm=n.time&&n.time.length>5?esc(n.time):'今日热榜';
+    let tm=n.time&&n.time.length>5?esc(n.time):'今日热榜（发布时间未知）';
     return `<div class=newsitem onclick="openNews('${side}',${i})"><span class="nnum${i<3?' hot':''}">${i+1}</span><div class=nmain><b>${isNew?'<span class=newbadge>新</span>':''}${esc(n.title)}</b><div class=nmeta><span class=src>${esc(n.source||'未知来源')}</span> · ${tm}　<span class="grade g${n.level||1}">${esc(n.grade||'')}</span></div></div></div>`}).join('');
-  let todayCount=list.filter(n=>String(n.time||'').startsWith(today)).length;
+  let todayCount=list.filter(n=>String(n.time||'').length>5&&String(n.time).startsWith(today)).length;
   return '<div class=timeline>'+rows+'</div><div class=news-end>— 已到底 · 今日共 '+todayCount+' 条（本栏共 '+list.length+' 条）—<br><small>最新消息在最上面，新到的会标「新」</small></div>';
 }
 function renderNews(keepScroll){
@@ -1518,7 +1529,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v52-news-article2';
+const CACHE='jiheng-shell-v54-news-normalfont';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1596,7 +1607,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-52-news-article2", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-54-news-normalfont", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
