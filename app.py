@@ -863,7 +863,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:12px 7px;
 td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}tr.click:hover{background:#00f5a011}
 .eqbadge{display:inline-block;background:linear-gradient(90deg,#00b37a,#0077ff);border-radius:8px;padding:2px 9px;font-weight:700;color:#fff}
 .scrollbox{height:380px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}.scrollbox::-webkit-scrollbar{display:none}.scrollin{will-change:scroll-position}
-.timeline{position:relative;margin-left:7px;padding-left:18px;border-left:1px solid #1e5f8a88}.newsitem{position:relative;padding:17px 2px 19px 0;border-bottom:1px solid #102a4433;line-height:1.68;cursor:pointer}.newsitem:before{content:'';position:absolute;left:-24px;top:24px;width:9px;height:9px;border-radius:50%;background:#00f5a0;box-shadow:0 0 8px #00f5a0}.newsitem small{display:block;margin-bottom:6px;color:#7ee7ff}.newsitem b{line-height:1.6}.newsitem p{margin:8px 0 0;color:#b9d6ee;font-size:12.5px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#reader{position:fixed;inset:0;background:#01060ee8;z-index:99;display:none;padding:18px;overflow:auto}#reader .box{max-width:760px;margin:40px auto;background:#04101f;border:1px solid #1e5f8a;border-radius:16px;padding:20px;line-height:1.8}#reader button{float:right}
+.timeline{position:relative;margin-left:7px;padding-left:18px;border-left:1px solid #1e5f8a88}.newsitem{position:relative;padding:17px 2px 19px 0;border-bottom:1px solid #102a4433;line-height:1.68;cursor:pointer}.newsitem:before{content:'';position:absolute;left:-24px;top:24px;width:9px;height:9px;border-radius:50%;background:#00f5a0;box-shadow:0 0 8px #00f5a0}.newsitem small{display:block;margin-bottom:6px;color:#7ee7ff}.newsitem b{display:block;color:#fff;font-size:15.5px;font-weight:850;line-height:1.55;letter-spacing:.01em}.newsitem .src{display:inline-block;margin-top:3px;padding:2px 8px;border:1px solid #1e5f8a;border-radius:999px;background:#06223d;color:#8fe9ff;font-weight:800}#readerMeta{display:block;color:#8fe9ff;font-size:15px;font-weight:850;line-height:1.7;margin-bottom:8px}#readerTitle{color:#fff;line-height:1.45}.timeline{margin:0;padding:0;border-left:none}.newsitem{display:flex;gap:12px;padding:18px 2px;border-bottom:1px solid #1b3a5c}.newsitem:before{display:none}.newsitem .nnum{flex:none;width:24px;padding-top:2px;color:#5f7f9d;font-size:17px;font-weight:850;text-align:center}.newsitem .nnum.hot{color:#ff3860}.newsitem .nmain{flex:1;min-width:0}.newsitem b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.newsitem .nmeta{margin-top:8px;color:#7d9db8;font-size:12px;line-height:1.5}.newsitem .src{display:inline;margin:0;padding:0;border:none;background:none;color:#8fe9ff;font-weight:700}@media(max-width:640px){.newsitem{gap:9px;padding:16px 0}.newsitem .nnum{width:20px;font-size:15px}.newsitem b{font-size:14.5px}}.newsitem p{margin:8px 0 0;color:#b9d6ee;font-size:12.5px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#reader{position:fixed;inset:0;background:#01060ee8;z-index:99;display:none;padding:18px;overflow:auto}#reader .box{max-width:760px;margin:40px auto;background:#04101f;border:1px solid #1e5f8a;border-radius:16px;padding:20px;line-height:1.8}#reader button{float:right}
 .searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0}
 #suggest div{padding:10px;border-bottom:1px solid #102a44;cursor:pointer}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
@@ -1043,28 +1043,39 @@ let _ks=[];function draw(ks){_ks=ks||[];let x=k.getContext('2d'),W=k.width,H=k.h
  vx.fillStyle='#8fb8d8';vx.font='14px sans-serif';vx.fillText('成交量',55,14)}
 
 k.addEventListener('pointermove',e=>{if(!_ks.length)return;let r=k.getBoundingClientRect(),a=_ks.slice(-120),i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*1100-55)/((1100-70)/a.length))));let v=a[i];kTip.innerHTML=`${v[0]} 开${v[1]} 收<b class="${v[2]>=v[1]?'up':'down'}">${v[2]}</b> 高${v[3]} 低${v[4]} 量${(v[5]/10000).toFixed(0)}万手`;draw(_ks);let x=k.getContext('2d'),px=55+i*(1030/a.length);x.strokeStyle='#7ee7ff';x.setLineDash([5,5]);x.beginPath();x.moveTo(px,25);x.lineTo(px,300);x.stroke();x.setLineDash([])});
-let _newsStore={cn:[],en:[]};const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent=(n.grade?n.grade+'　':'')+n.source+' · '+n.time;readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}const newsHtml=(list,side)=>{let h='<div class=timeline>'+list.map((n,i)=>`<div class=newsitem onclick="openNews('${side}',${i})"><small><span class=rank>第${i+1}条</span>　<span class="grade g${n.level||1}">${esc(n.grade||'★ 一般')}</span><br>${esc(n.time)} · ${esc(n.source)}</small><b>${esc(n.title)}</b><p>${esc(n.content||'')}</p></div>`).join('')+'</div>';return h+h};
+let _newsStore={cn:[],en:[]};const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent='来源：'+(n.source||'未知来源')+'　·　'+(n.time||'')+(n.grade?'　·　'+n.grade:'');readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}const newsHtml=(list,side)=>{let h='<div class=timeline>'+list.map((n,i)=>`<div class=newsitem onclick="openNews('${side}',${i})"><span class="nnum${i<3?' hot':''}">${i+1}</span><div class=nmain><b>${esc(n.title)}</b><div class=nmeta><span class=src>${esc(n.source||'未知来源')}</span> · ${esc(n.time)}　<span class="grade g${n.level||1}">${esc(n.grade||'')}</span></div></div></div>`).join('')+'</div>';return h+h+h};
 const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
 document.querySelectorAll('.news-scroll').forEach(box=>{
- let hold=false,resumeAt=0,startY=0,moved=false,suppress=false;
- const speed=parseFloat(box.dataset.speed||'0.4');
- const stop=()=>{hold=true;clearTimeout(box._rt)};
- const release=()=>{clearTimeout(box._rt);box._rt=setTimeout(()=>{hold=false},1800)};
- box.addEventListener('pointerdown',e=>{stop();startY=e.clientY;moved=false},{passive:true});
- box.addEventListener('pointermove',e=>{if(Math.abs(e.clientY-startY)>8)moved=true},{passive:true});
- ['pointerup','pointercancel','pointerleave'].forEach(ev=>box.addEventListener(ev,()=>{if(moved)suppress=true;release()},{passive:true}));
- box.addEventListener('touchstart',stop,{passive:true});
- box.addEventListener('touchend',release,{passive:true});
- box.addEventListener('wheel',()=>{stop();release()},{passive:true});
- box.addEventListener('mouseenter',stop);box.addEventListener('mouseleave',release);
- box.addEventListener('click',e=>{if(suppress){suppress=false;e.preventDefault();e.stopPropagation()}},true);
- (function tick(){
-   if(!hold&&!document.hidden&&box.offsetParent!==null){
-     const half=box.scrollHeight/2;
-     if(half>box.clientHeight){box.scrollTop+=speed;if(box.scrollTop>=half)box.scrollTop-=half}
+ let active=0,startY=0,startTop=0,moved=false,suppressUntil=0,resumeAt=0,lastT=performance.now(),wrapping=false;
+ const pxPerSec=parseFloat(box.dataset.speed||'0.4')*60;
+ const seg=()=>box.scrollHeight/3;
+ const normalize=()=>{const h=seg();if(h<=box.clientHeight||wrapping)return;wrapping=true;
+   if(box.scrollTop<h*0.5)box.scrollTop+=h;else if(box.scrollTop>=h*1.5)box.scrollTop-=h;wrapping=false};
+ const begin=y=>{active++;resumeAt=Infinity;startY=y;startTop=box.scrollTop;moved=false};
+ const move=y=>{if(active&&Math.abs(y-startY)>8)moved=true};
+ const end=()=>{active=Math.max(0,active-1);if(moved||Math.abs(box.scrollTop-startTop)>8)suppressUntil=Date.now()+500;
+   if(!active)resumeAt=Date.now()+3000};
+ box.addEventListener('pointerdown',e=>begin(e.clientY),{passive:true});
+ box.addEventListener('pointermove',e=>move(e.clientY),{passive:true});
+ ['pointerup','pointercancel'].forEach(ev=>box.addEventListener(ev,end,{passive:true}));
+ box.addEventListener('touchstart',e=>{if(e.touches[0])begin(e.touches[0].clientY)},{passive:true});
+ box.addEventListener('touchmove',e=>{if(e.touches[0])move(e.touches[0].clientY)},{passive:true});
+ ['touchend','touchcancel'].forEach(ev=>box.addEventListener(ev,end,{passive:true}));
+ box.addEventListener('wheel',()=>{resumeAt=Date.now()+3000},{passive:true});
+ box.addEventListener('scroll',()=>{normalize();
+   if(!active&&Date.now()<resumeAt)resumeAt=Date.now()+2500},{passive:true});
+ box.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopPropagation()}},true);
+ (function tick(t){
+   const dt=Math.min(50,t-lastT);lastT=t;
+   if(!document.hidden&&box.offsetParent!==null){
+     const h=seg();
+     if(h>box.clientHeight){
+       if(box.scrollTop<1)box.scrollTop=h;
+       else if(!active&&Date.now()>=resumeAt){box.scrollTop+=pxPerSec*dt/1000;normalize()}
+     }
    }
    requestAnimationFrame(tick);
- })();
+ })(performance.now());
 });
 let _bootDone=false,_bootMsgs=['正在连接实时行情…','拉取指数与题材…','整理资金风向与龙虎榜…','加载风险雷达与重要新闻…'],_bootMi=0;
 let _bootMsgTimer=setInterval(()=>{let e=document.getElementById('bootMsg');if(e&&!_bootDone)e.textContent=_bootMsgs[++_bootMi%_bootMsgs.length]},4000);
@@ -1108,7 +1119,7 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
   +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code} · ${s.board||''}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
- let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};newsCn.innerHTML=newsHtml(d.news_cn,'cn');newsEn.innerHTML=newsHtml(d.news_en,'en')}
+ let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};[[newsCn,d.news_cn,'cn'],[newsEn,d.news_en,'en']].forEach(([el,list,side])=>{const box=el.parentElement,off=box.scrollHeight?box.scrollTop-box.scrollHeight/3:0;el.innerHTML=newsHtml(list,side);if(box.scrollHeight)box.scrollTop=box.scrollHeight/3+off})}
  cal.innerHTML='<table><tr><th>事件</th><th>公布时间(北京)</th><th>重要</th><th>公布/预期/前值</th></tr>'+[...d.calendar].slice(-24).reverse().map(e=>`<tr><td>${e.country} ${esc(e.title)}</td><td>${e.bj_date||e.date} ${e.bj_time||e.time}</td><td>${e.impact}</td><td>${e.actual?'<b style="color:#00f5a0">'+esc(e.actual)+'</b>':'待公布'} / ${esc(e.forecast||'—')} / ${esc(e.previous||'—')}</td></tr>`).join('')+'</table><small>含本周历史记录，公布值留档可查</small>';
  try{let _todayBj=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
   // 数据条常显：只滚动当天已公布；当天没有则静态显示今日暂无，不拿往日凑
@@ -1239,7 +1250,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v48-allnet-label';
+const CACHE='jiheng-shell-v49-news-drag';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1317,7 +1328,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-48-allnet-label", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-49-news-drag", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
