@@ -879,12 +879,50 @@ footer{padding:18px;text-align:center;color:#8fb8d8;font-size:13px}
 @media(max-width:1100px){.cockpit{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.cockpit{grid-template-columns:1fr}.panel.w2{grid-column:span 1!important}}
 .topticker{display:flex;align-items:center;gap:10px;padding:13px 16px;margin:0;border-bottom:1px solid #17507e66;background:#04101f99;cursor:pointer;font-size:13.5px}.topticker .ticklabel{flex:none;color:#ff3860;font-weight:800;letter-spacing:.05em}.topticker .ticker-mask{flex:1;min-width:0;overflow:hidden;white-space:nowrap}.topticker .ticker-in{animation-duration:70s}.topticker:active .ticker-in{animation-play-state:paused}.skel{height:14px;border-radius:7px;margin:10px 0;background:linear-gradient(90deg,#0a1c33 25%,#14365e 50%,#0a1c33 75%);background-size:200% 100%;animation:skel 1.4s infinite}.skel+.skel{width:72%}@keyframes skel{from{background-position:200% 0}to{background-position:-200% 0}}.ticker{overflow:hidden;white-space:nowrap;padding:12px 2px;margin-bottom:14px;border-bottom:1px solid #17507e66;font-size:14px}.ticker-in{display:inline-block;animation:tickmove 30s linear infinite}.ticker:active .ticker-in{animation-play-state:paused}@keyframes tickmove{from{transform:translateX(0)}to{transform:translateX(-50%)}}.news-sec{grid-column:span 12;background:none;border:none;border-radius:0;padding:8px 4px 0;box-shadow:none}.news-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;width:100%;align-items:start}.news-col{min-width:0;background:none;border:none;border-radius:0;padding:0}.grade{font-weight:800;letter-spacing:.02em}.grade.g3{color:#ff3860}.grade.g2{color:#ffb020}.grade.g1{color:#7d9db8}.rank{color:#5f7f9d;font-weight:700}.news-col h3{margin:0 0 4px;font-size:17px;letter-spacing:.04em}.news-col .ntime{display:block;margin-bottom:8px;color:#7d9db8}.news-col .scrollbox{height:540px}#newsCn .newsitem,#newsEn .newsitem{font-size:13px;overflow-wrap:anywhere;word-break:break-word}@media(max-width:640px){.news-sec{padding:6px 0 0}.news-grid{gap:16px}.news-col h3{font-size:15px}.news-col .scrollbox{height:500px}#newsCn .newsitem,#newsEn .newsitem{font-size:12.5px}.timeline{padding-left:15px}.newsitem{padding:15px 0 17px}.newsitem:before{left:-20px}}
+
+#boot{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px 20px;overflow-y:auto;background:radial-gradient(700px 420px at 50% 18%,#00f5a026,transparent),radial-gradient(700px 420px at 85% 90%,#0077ff26,transparent),#01040a;transition:opacity .6s}
+#boot.done{opacity:0;pointer-events:none}
+.boot-sub{color:#7ee7ff;letter-spacing:3px;font-size:13px}
+.boot-logo{font-size:clamp(44px,11vw,72px);font-weight:900;line-height:1.15;margin:10px 0 4px;background:linear-gradient(90deg,#00f5a0,#00d9f5,#ff3860);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px #00d9f566);animation:bootglow 1.8s ease-in-out infinite}
+@keyframes bootglow{50%{filter:drop-shadow(0 0 30px #00f5a099)}}
+.boot-tag{color:#b9d6ee;font-size:15px;margin-bottom:22px}
+.boot-bar{width:min(420px,82vw);height:6px;border-radius:99px;background:#0b2239;overflow:hidden}
+.boot-bar i{display:block;height:100%;width:8%;border-radius:99px;background:linear-gradient(90deg,#00b37a,#00d9f5,#ff3860);animation:bootfill 18s ease-out forwards}
+@keyframes bootfill{to{width:92%}}
+#bootMsg{color:#7ee7ff;margin:14px 0 4px;font-size:15px;min-height:24px}
+#bootTip{color:#7d9db8;font-size:13px;min-height:20px;margin-bottom:18px}
+.boot-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:660px}
+.boot-chips span{border:1px solid #1e5f8a;background:#071426cc;color:#b9d6ee;border-radius:999px;padding:6px 13px;font-size:13px;animation:bootchip 2.4s ease-in-out infinite}
+.boot-chips span:nth-child(3n){animation-delay:.4s}.boot-chips span:nth-child(3n+1){animation-delay:.8s}
+@keyframes bootchip{50%{border-color:#00f5a0;color:#e8f4ff}}
+#boot button{margin-top:22px;padding:10px 22px}
+.hero{margin:14px 18px 2px;padding:16px 18px;border:1px solid #17507e;border-radius:18px;background:linear-gradient(165deg,#08203a,#040d1d);box-shadow:0 0 28px #00d9f51c;max-width:1564px}
+@media(min-width:1600px){.hero{margin-left:auto;margin-right:auto}}
+.hero-title{font-size:17px;font-weight:800;color:#ffd166;letter-spacing:.04em;margin-bottom:12px}
+.hero-title small{color:#7d9db8;font-weight:400;font-size:12px;margin-left:8px}
+.hero-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.hero-cell{background:#020a14;border:1px solid #123a5c;border-radius:14px;padding:14px 16px;min-width:0}
+.hero-cell span{display:block;color:#8fb8d8;font-size:13px;white-space:nowrap}
+.hero-num{display:block;font-size:clamp(26px,4.5vw,40px);line-height:1.25;font-weight:900;white-space:nowrap}
+.hero-num.flat{color:#7d9db8}.hero-num.emo{color:#7ee7ff}.hero-num.lim{color:#ff3860}
+.hero-cell small{display:block;color:#7d9db8;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:640px){.hero{margin:12px 12px 0;padding:14px}.hero-grid{grid-template-columns:1fr 1fr;gap:10px}.hero-cell{padding:12px}}
+.navwrap{position:sticky;top:76px;z-index:8;background:#01040a}
+.navwrap nav{position:static;background:#01040a}
+@media(max-width:640px){.navwrap{top:0}}
+.navfade{position:absolute;right:0;top:0;bottom:0;width:92px;pointer-events:none;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;color:#7ee7ff;font-size:12px;font-weight:700;text-shadow:0 1px 6px #000;background:linear-gradient(90deg,transparent,#01040a 72%);transition:opacity .3s}
+section{scroll-margin-top:150px}
+.news-sec h2{margin:6px 0 12px;color:#7ee7ff;font-size:20px}
+.news-col .ntime{display:inline-block;background:#04101f;border:1px solid #123a5c;border-radius:8px;padding:3px 9px;color:#a9cbe8;font-size:12.5px;position:relative;z-index:2;margin-bottom:10px}
+.news-grid{margin-top:6px}
 </style>
-<header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>北京时间 --:--:--</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
+<div id=boot><div class=boot-sub>浩哥的量化看板 · JIHENG QUANT</div><div class=boot-logo>玑衡量化终端</div><div class=boot-tag>18个板块 · 实时行情 · 资金风向 · 龙虎榜游资 · 风险雷达</div><div class=boot-bar><i></i></div><div id=bootMsg>正在连接实时行情…</div><div id=bootTip>首次打开服务器唤醒稍慢，精彩马上就来</div><div class=boot-chips><span>大盘总览</span><span>行情K线·个股</span><span>选股池</span><span>情绪周期</span><span>题材涨停</span><span>资金风向</span><span>龙虎榜游资</span><span>风险雷达</span><span>板块轮动</span><span>每日复盘</span><span>夜盘联动</span><span>重要新闻</span><span>VIP消息</span><span>财经日历</span><span>大宗商品</span><span>虚拟资产</span><span>全栈数据</span><span>策略蒸馏</span></div><button onclick="document.getElementById('boot').classList.add('done')">先看看板块 ›</button></div>
+<header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>北京时间 加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
 <div id=newsTicker class=topticker style="display:flex" onclick="showSecByName('财经日历')" title="点击看财经日历"><span class=ticklabel>📢重要数据</span><div class=ticker-mask><div id=newsTickerIn class=ticker-in style="animation:none">今日暂无重要数据公布</div></div><span style="flex:none;color:#7d9db8">›</span></div>
+<div id=hero class=hero data-sec="大盘总览"><div class=hero-title>🔥 今日看点<small id=heroTime>实时行情加载中…</small></div><div class=hero-grid><div class=hero-cell><span>上证指数</span><b id=heroSh class="hero-num flat">—</b><small id=heroShSub>加载中</small></div><div class=hero-cell><span>创业板指</span><b id=heroCy class="hero-num flat">—</b><small id=heroCySub>加载中</small></div><div class=hero-cell><span>市场情绪分</span><b id=heroEmo class="hero-num emo">—</b><small id=heroEmoSub>情绪温度</small></div><div class=hero-cell><span>涨停强势</span><b id=heroLimit class="hero-num lim">—</b><small id=heroLimitSub>加载中</small></div></div></div>
 <div id=installTip></div>
 <div class=warn>⚠ 股市有风险，投资需谨慎。公开只读版，方程式为概念模型融合因子，学习参考，不构成投资建议，不荐股、不承诺收益。</div>
-<nav id=nav></nav>
+<div class=navwrap><nav id=nav></nav><div id=navFade class=navfade>左右滑 ›</div></div>
 <main class=grid>
 <section class="card wide" data-sec="大盘总览"><h2>大盘总览 <small>题材 · 情绪 · 指数 · 方程式融合</small></h2><div id=cockpitTop style="margin-bottom:22px"><div class=skel></div><div class=skel></div></div>
 <div class=radarwrap><canvas id=radar width=420 height=420></canvas>
@@ -945,22 +983,24 @@ let _fs=+localStorage.getItem('jiheng-font')||16;document.documentElement.style.
 function fontSize(d){_fs=Math.min(22,Math.max(13,_fs+d));document.documentElement.style.fontSize=_fs+'px';localStorage.setItem('jiheng-font',_fs)}
 function showSecByName(s){let b=[...document.querySelectorAll('nav button')].find(x=>x.textContent==s);if(b)showSec(s,b)}
 nav.innerHTML=secs.map((s,i)=>`<button class="${i==0?'on':''}" onclick="showSec('${s}',this)">${s}</button>`).join('');
+nav.addEventListener('scroll',()=>{let f=document.getElementById('navFade');if(f)f.style.opacity=(nav.scrollLeft+nav.clientWidth>=nav.scrollWidth-8)?'0':'1'},{passive:true});
 function showSec(s,btn){document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'));btn.classList.add('on');
  document.querySelectorAll('[data-sec]').forEach(el=>el.classList.toggle('hide',el.dataset.sec!=s));window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('[data-sec]').forEach(el=>el.classList.toggle('hide',el.dataset.sec!='大盘总览'));
-setInterval(()=>{let n=new Date(),t=n.toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});clock.textContent=t;let bj=new Date(n.toLocaleString('en-US',{timeZone:'Asia/Shanghai'})),m=bj.getHours()*60+bj.getMinutes(),wd=bj.getDay();tradeState.textContent=(wd>0&&wd<6&&((m>=570&&m<=690)||(m>=780&&m<=900)))?'交易中':'休市'},1000);
+function tickClock(){let n=new Date(),t=n.toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});clock.textContent=t;if(!window._dataTime)document.getElementById('status').textContent='北京时间 '+t;let bj=new Date(n.toLocaleString('en-US',{timeZone:'Asia/Shanghai'})),m=bj.getHours()*60+bj.getMinutes(),wd=bj.getDay();tradeState.textContent=(wd>0&&wd<6&&((m>=570&&m<=690)||(m>=780&&m<=900)))?'交易中':'休市'}tickClock();setInterval(tickClock,1000);
 async function j(u){let r=await fetch(u+(u.includes('?')?'&':'?')+'_='+Date.now(),{cache:'no-store'});let d=await r.json();if(d.error)throw new Error(d.error);return d}
 const cls=v=>v>=0?'up':'down',sgn=v=>(v>=0?'+':'')+v;
+const pctHtml=v=>{if(v==null||isNaN(v))return '<span style="color:#7d9db8">—</span>';if(+v===0){let bj=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Shanghai'})),m=bj.getHours()*60+bj.getMinutes(),wd=bj.getDay(),trading=wd>0&&wd<6&&m>=570&&m<=900;return '<span style="color:#7d9db8">'+(trading?'0.00%':'盘前')+'</span>'}return `<span class="${cls(v)}">${sgn(v)}%</span>`};
 const eqHtml=list=>(list||[]).map(f=>`<div class=eqrow><span>${f.name}</span><div class=bar><i style="width:${f.score}%"></i></div><b>${f.score}</b></div>`).join('');
 let curCode='600126',radarData=[];
 function drawRadar(){let c=radar,x=c.getContext('2d');x.clearRect(0,0,420,420);
- let cx=210,cy=210,R=150;
+ let cx=210,cy=210,R=116;
  for(let ring=1;ring<=4;ring++){x.strokeStyle='#17507e';x.beginPath();
   for(let i=0;i<=10;i++){let a=-Math.PI/2+i/10*2*Math.PI,px=cx+Math.cos(a)*R*ring/4,py=cy+Math.sin(a)*R*ring/4;i?x.lineTo(px,py):x.moveTo(px,py)}x.stroke()}
  if(radarData.length){x.beginPath();radarData.forEach((f,i)=>{let a=-Math.PI/2+i/10*2*Math.PI,r=R*f.score/100,px=cx+Math.cos(a)*r,py=cy+Math.sin(a)*r;i?x.lineTo(px,py):x.moveTo(px,py)});
   x.closePath();x.fillStyle='#00f5a044';x.fill();x.strokeStyle='#00f5a0';x.lineWidth=2.5;x.stroke();
-  x.fillStyle='#7ee7ff';x.font='19px sans-serif';x.textAlign='center';
-  radarData.forEach((f,i)=>{let a=-Math.PI/2+i/10*2*Math.PI;x.fillText(f.name.slice(0,4),cx+Math.cos(a)*(R+38),cy+Math.sin(a)*(R+30)+6)})}}
+  x.fillStyle='#7ee7ff';x.font='17px sans-serif';x.textAlign='center';
+  radarData.forEach((f,i)=>{let a=-Math.PI/2+i/10*2*Math.PI,lx=Math.max(42,Math.min(378,cx+Math.cos(a)*(R+38))),ly=Math.max(24,Math.min(404,cy+Math.sin(a)*(R+30)+6));x.fillText(f.name.slice(0,4),lx,ly)})}}
 async function doSearch(){let v=q.value.trim();if(!v)return;
  if(/^\d{6}$/.test(v)){loadStock(v);return}
  suggest.innerHTML='<div class=skel></div>';
@@ -1022,8 +1062,22 @@ document.querySelectorAll('.news-scroll').forEach(box=>{
    requestAnimationFrame(tick);
  })();
 });
+let _bootDone=false,_bootMsgs=['正在连接实时行情…','拉取指数与题材…','整理资金风向与龙虎榜…','加载风险雷达与重要新闻…'],_bootMi=0;
+let _bootMsgTimer=setInterval(()=>{let e=document.getElementById('bootMsg');if(e&&!_bootDone)e.textContent=_bootMsgs[++_bootMi%_bootMsgs.length]},4000);
+let _bootTimer=setTimeout(()=>{let t=document.getElementById('bootTip');if(t)t.textContent='行情还在路上，已先打开页面，可下拉或刷新重试';setTimeout(hideBoot,1800)},25000);
+function hideBoot(){if(_bootDone)return;_bootDone=true;clearTimeout(_bootTimer);clearInterval(_bootMsgTimer);let b=document.getElementById('boot');if(b){b.classList.add('done');setTimeout(()=>b.remove(),700)}}
 let _loading=false,_newsHash='';function renderBoard(d){try{
  status.textContent='北京时间 '+d.updated;
+ window._dataTime=true;hideBoot();
+ try{let _sh=(d.indices||[]).find(i=>/上证/.test(i.name||''))||(d.indices||[])[0],_cy=(d.indices||[]).find(i=>/创业板/.test(i.name||''))||(d.indices||[])[2];
+  const setIdx=(id,subId,it)=>{let b=document.getElementById(id),s=document.getElementById(subId);if(!b)return;if(!it||it.pct==null){b.textContent='—';b.className='hero-num flat';if(s)s.textContent='暂无数据';return}if(+it.pct===0){b.textContent='盘前';b.className='hero-num flat'}else{b.textContent=sgn(it.pct)+'%';b.className='hero-num '+cls(it.pct)}if(s)s.textContent=(it.price??'—')+' 点'+(it.date?' · '+String(it.date).slice(5):'')+(it.time?' '+String(it.time).slice(0,5):'')};
+  setIdx('heroSh','heroShSub',_sh);setIdx('heroCy','heroCySub',_cy);
+  let _em=document.getElementById('heroEmo');if(_em)_em.textContent=(d.emotion&&d.emotion.score!=null)?d.emotion.score:'—';
+  let _es=document.getElementById('heroEmoSub');if(_es)_es.textContent=(d.emotion&&d.emotion.note)?String(d.emotion.note).slice(0,18):'情绪温度';
+  let _lm=document.getElementById('heroLimit');if(_lm)_lm.textContent=(d.emotion&&d.emotion.limitUp!=null)?d.emotion.limitUp+'只':'—';
+  let _ls=document.getElementById('heroLimitSub');if(_ls)_ls.textContent='异动入池 '+((d.pool||[]).length)+'只';
+  let _ht=document.getElementById('heroTime');if(_ht)_ht.textContent='数据 '+d.updated+' 北京时间';}catch(e){}
+
  [commTime,cryptoTime].forEach(e=>e.textContent='更新 '+d.updated);const _newsSync='更新 北京时间 '+d.updated;newsCnTime.textContent=_newsSync;newsEnTime.textContent=_newsSync;
  radarData=d.market_eq||[];drawRadar();marketEq.innerHTML=eqHtml(radarData);
  themes.innerHTML=(d.themes||[]).slice(0,3).map((t,i)=>`<div class=theme onclick="loadStock('${t.leader_code}')"><span style="color:#ffd166;font-weight:700">TOP ${i+1}</span> <span class="${cls(t.pct)}">${sgn(t.pct)}%</span><h3>${t.name}</h3><small>${t.count}只成分 · 成交额 ${(t.amount/1e8).toFixed(1)}亿</small><p>核心股 <b>${t.leader}</b> ${t.leader_code} <span class="${cls(t.leader_pct)}">${sgn(t.leader_pct)}%</span></p><small>热度衰减R ${t.decay_r??'—'} · 联动传染 ${t.contagion??'—'}</small></div>`).join('')||'';
@@ -1044,7 +1098,7 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
  +(ob.catalog||[]).map(c=>`<tr><td>${c.interface}</td><td>${c.category}</td><td style="text-align:left">${c.desc}</td><td>${c.status}</td></tr>`).join('')+'</table></details>';}catch(e){}
  try{let ck=d.cockpit||{};cockpitTop.innerHTML='<h2 style="font-size:17px;margin-top:16px">🧭 市场驾驶舱 · 美债曲线与产业链全景 <small>'+(ck.source||'')+' · '+(ck.updated||'')+'</small></h2>'
  +'<div class=cockpit><div class=panel><h3>美债收益率 / VIX / 美元</h3><table>'+(ck.yields||[]).map(r=>`<tr><td><b>${r.name}</b></td><td>${r.price??'—'}${r.unit||''}</td><td class="${cls(r.pct)}">${sgn(r.pct)}%</td></tr>`).join('')+`</table><small>10年-5年利差 ${ck.spread_10y5y??'—'}%（曲线陡峭度）</small></div>`
- +(ck.chains||[]).map(ch=>`<div class=panel><h3>⛓️ ${ch.name} <span class="${cls(ch.avg_pct)}">${sgn(ch.avg_pct)}%</span></h3>`+ch.layers.map(l=>`<div><small>${l.layer}</small> `+l.stocks.map(x=>`<span class=click onclick="loadStock('${x.code}')"><b>${x.name}</b> <span class="${cls(x.pct)}">${sgn(x.pct)}%</span></span>`).join(' · ')+'</div>').join('')+'</div>').join('')+'</div>';}catch(e){}
+ +(ck.chains||[]).map(ch=>`<div class=panel><h3>⛓️ ${ch.name} ${pctHtml(ch.avg_pct)}</h3>`+ch.layers.map(l=>`<div><small>${l.layer}</small> `+l.stocks.map(x=>`<span class=click onclick="loadStock('${x.code}')"><b>${x.name}</b> ${pctHtml(x.pct)}</span>`).join(' · ')+'</div>').join('')+'</div>').join('')+'</div>';}catch(e){}
  indices.innerHTML=d.indices.map((i,n)=>`<div>${i.name}<br><b class="${cls(i.pct)}" style="font-size:24px">${i.price}</b> <span class="${cls(i.pct)}">${sgn(i.pct)}%</span><canvas class=spark id=sp${n} width=320 height=48></canvas><small>${i.date||''} ${i.time||''} · 成交额 ${(i.amount/1e8).toFixed(0)}亿</small></div>`).join('');
  d.indices.forEach((it,n)=>{let c=document.getElementById('sp'+n);if(!c||!it.spark||it.spark.length<2)return;let x=c.getContext('2d'),a=it.spark,hi=Math.max(...a),lo=Math.min(...a);x.strokeStyle=it.pct>=0?'#ff3860':'#00e676';x.lineWidth=2;x.beginPath();a.forEach((v,i)=>{let px=i/(a.length-1)*314+3,py=43-(v-lo)/((hi-lo)||1)*38;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
@@ -1181,7 +1235,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v46-ticker-today-static';
+const CACHE='jiheng-shell-v47-visitor-hero';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1259,7 +1313,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-46-ticker-today-static", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-47-visitor-hero", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
