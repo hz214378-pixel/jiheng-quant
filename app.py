@@ -187,7 +187,7 @@ def index_spark(symbol):
     d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=5&ma=no&datalen=60", 15)
     return [float(x["close"]) for x in d]
 
-FOREIGN_MARKERS = ["美联储","鲍威尔","特朗普","美股","纳斯达克","道琼斯","标普","纽约股市","纽约尾盘","华尔街","纳指","道指","美债","美国CPI","美国非农","非农数据","彭博","路透","CNBC","Bloomberg","Reuters","美国股市","美元指数","比特币","以太坊","欧洲央行","日本央行","英国央行","韩国股市","日经","恒生指数","港股","以色列","伊朗","乌克兰","俄罗斯","中东","美国总统","美国财政部","美国商务部","白宫","欧盟","英国首相","日本首相","美国","韩国","日本","德国","澳大利亚","英国","欧洲","印度","越南","泰国","新加坡","加拿大","法国","意大利","西班牙","巴西","墨西哥","土耳其","沙特","阿联酋","卡塔尔","菲律宾","马来西亚","印尼","巴基斯坦","朝鲜","波兰","荷兰","瑞士","瑞典","挪威","丹麦","芬兰","爱尔兰","奥地利","新西兰","南非","埃及","阿根廷","智利","秘鲁","哥伦比亚","委内瑞拉","古巴","冰岛","希腊","葡萄牙","比利时","捷克","匈牙利","罗马尼亚","保加利亚","克罗地亚","塞尔维亚","立陶宛","拉脱维亚","爱沙尼亚","哈萨克","蒙古","缅甸","柬埔寨","老挝","孟加拉","斯里兰卡","尼泊尔","尼日利亚","肯尼亚","巴拿马","卢森堡"]
+FOREIGN_MARKERS = ["美联储","鲍威尔","特朗普","美股","纳斯达克","道琼斯","标普","纽约股市","纽约尾盘","华尔街","纳指","道指","美债","美国CPI","美国非农","非农数据","彭博","路透","CNBC","Bloomberg","Reuters","美国股市","美元指数","比特币","以太坊","欧洲央行","日本央行","英国央行","韩国股市","日经","恒生指数","港股","以色列","伊朗","乌克兰","俄罗斯","中东","美国总统","美国财政部","美国商务部","白宫","欧盟","英国首相","日本首相","美国","韩国","日本","德国","澳大利亚","英国","欧洲","印度","越南","泰国","新加坡","加拿大","法国","意大利","西班牙","巴西","墨西哥","土耳其","沙特","阿联酋","卡塔尔","菲律宾","马来西亚","印尼","巴基斯坦","朝鲜","波兰","荷兰","瑞士","瑞典","挪威","丹麦","芬兰","爱尔兰","奥地利","新西兰","南非","埃及","阿根廷","智利","秘鲁","哥伦比亚","委内瑞拉","古巴","冰岛","希腊","葡萄牙","比利时","捷克","匈牙利","罗马尼亚","保加利亚","克罗地亚","塞尔维亚","立陶宛","拉脱维亚","爱沙尼亚","哈萨克","蒙古","缅甸","柬埔寨","老挝","孟加拉","斯里兰卡","尼泊尔","尼日利亚","肯尼亚","巴拿马","卢森堡","美能源","美商务","美财政","美证监","美司法","美军","PJM","外籍航天员","国际空间站","NASA","SpaceX"]
 def _clean_text(t):
     import re as _re, html as _html
     t = _re.sub(r"<[^>]+>", " ", t or "")
@@ -230,7 +230,14 @@ def _grade_news(out):
     out.sort(key=lambda x: (-x.get("level",1), -x.get("score",0),))
     # 同级同分段内保持时间新到旧：先按时间排再稳定按等级/分数排
     return out
+def _has_body(x):
+    # 空壳过滤：无正文摘要且来源付费墙/抓不到的标题党不上列表
+    c=(x.get("content") or "").strip(); t=(x.get("title") or "").strip()
+    if len(c)>=40 and c!=t: return True
+    if x.get("source") in ("彭博","金融时报","华尔街日报"): return False
+    return bool(x.get("url")) and len(c)>=15
 def _grade_sort(out):
+    out=[x for x in out if _has_body(x)]
     # 星级只做标注；列表严格按时间降序，最新在最上。日期-only(allnet)排在当天有时刻条目之后
     _grade_news(out)
     def _k(x):
@@ -273,51 +280,65 @@ def _translate_zh(texts):
         if t not in _TR_CACHE: _TR_FAIL[t]=_tm.time()
     return [_TR_CACHE.get(t,t) for t in texts]
 # allnet.hot：只挑财经/科技/政策进国内栏，娱乐游戏购物明星全过滤
-_HOT_KEEP = ["股","财经","金融","银行","央行","证监会","政策","国务院","财政","税收","关税","贸易","经济","GDP","CPI","PMI","利率","汇率","人民币","基金","债券","期货","黄金","原油","新能源","半导体","芯片","人工智能","大模型","机器人","央企","个税","退市","股价","现金流","监管","A股","上市公司","汽车","电动车","华为","小米","比亚迪","宁德","算力","网络安全","航天","卫星","医药","医保","房地产","楼市","就业","消费","出口","进口","制造业","工业","能源","电力","光伏","锂电","储能","低空","无人机","量子","5G","6G"]
+_HOT_KEEP = ["股","财经","金融","银行","央行","证监会","政策","国务院","财政","税收","关税","贸易","经济","GDP","CPI","PMI","利率","汇率","人民币","基金","债券","期货","黄金","原油","新能源","半导体","芯片","人工智能","大模型","机器人","央企","个税","退市","股价","现金流","监管","A股","上市公司","汽车","电动车","华为","小米","比亚迪","宁德","算力","网络安全","医药","医保","房地产","楼市","就业","消费","出口","进口","制造业","工业","能源","电力","光伏","锂电","储能","低空","无人机","量子","5G","6G"]
 _HOT_DROP = ["景区","销量","资料片","卡牌","冬促","直降","配置曝光","巴基斯坦","美元","新作","美国","高盛","Anthropic","OpenAI","华尔街","娱乐","游戏","购物","明星","综艺","电影","电视剧","偶像","粉丝","演唱会","直播带货","秒杀","优惠券","抽奖","美食","旅游","景点","网红","八卦","恋情","离婚","结婚","怀孕","选秀","电竞","手游","皮肤","主播","短剧","小说","漫画","动漫","体育","足球","篮球","比赛","冠军","球员","球队","时尚","美妆","穿搭","减肥","养生","星座","运势","宠物","搞笑","段子"]
 def _allnet_hot():
-    out = []
+    """allnet.hot 只收财经源卡片（同花顺/格隆汇/虎嗅/36氪/观察者等），娱乐购物论坛全过滤，来源标 allnet.hot·源名。"""
+    _domains={"news.10jqka.com.cn":"同花顺","www.gelonghui.com":"格隆汇","www.huxiu.com":"虎嗅","36kr.com":"36氪","www.guancha.cn":"观察者网","www.iheima.com":"i黑马","finance.eastmoney.com":"东方财富","www.stcn.com":"证券时报","www.cs.com.cn":"中证网","www.yicai.com":"第一财经","www.caixin.com":"财新","wallstreetcn.com":"华尔街见闻"}
+    # 华尔街见闻不进国内（用户要求国内无华尔街字样）
+    _domains.pop("wallstreetcn.com")
+    out=[];seen=set()
     try:
-        html = raw("https://allnet.hot/", 600, "utf-8", "https://allnet.hot/")
+        html=raw("https://allnet.hot/",600,"utf-8","https://allnet.hot/")
         import re as _re
-        seen = set()
-        for m in _re.finditer(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', html, _re.S):
-            url, title = m.group(1), _re.sub(r"^\d{1,3}[\s.、:：-]+", "", _clean_text(m.group(2))).strip()
-            if not (8 <= len(title) <= 90) or title in seen:
+        cands=[]
+        for m in _re.finditer(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',html,_re.S):
+            url=m.group(1).strip()
+            title=_re.sub(r"^\d{1,3}[\s.、:：-]+","",_clean_text(m.group(2))).strip()
+            host=urllib.parse.urlparse(url).hostname or ""
+            src=_domains.get(host)
+            if not src or not (8<=len(title)<=90) or title in seen:
                 continue
-            if any(k in title for k in _HOT_DROP):
-                continue
-            if any(k in title for k in FOREIGN_MARKERS):
-                continue
-            if not any(k in title for k in _HOT_KEEP):
-                continue
-            seen.add(title)
-            out.append({"source": "allnet.hot", "time": bjfull()[5:10], "title": title,
-                        "content": title, "url": url if url.startswith("http") else "https://allnet.hot" + url})
-            if len(out) >= 10:
-                break
+            if any(k in title for k in _HOT_DROP): continue
+            if any(k in title for k in FOREIGN_MARKERS): continue
+            if host not in ("news.10jqka.com.cn","www.gelonghui.com") and not any(k in title for k in _HOT_KEEP): continue
+            seen.add(title);cands.append((src,url,title))
+        # 来源轮转取样，避免单一源占满
+        by={}
+        for src,url,title in cands: by.setdefault(src,[]).append((url,title))
+        order=["同花顺","格隆汇","虎嗅","36氪","观察者网","第一财经","财新","证券时报","中证网","东方财富","i黑马"]
+        while len(out)<10:
+            progressed=False
+            for src in order:
+                if by.get(src) and len(out)<10:
+                    url,title=by[src].pop(0);progressed=True
+                    out.append({"source":"allnet.hot·"+src,"time":bjfull()[5:10],"title":title,
+                                "content":title,"url":url})
+            if not progressed: break
     except Exception:
         pass
     return out
 def _domestic_news_compute():
     out = []
-    try:
-        d = jget("https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=50&page=1", 15)
-        rows = d["result"]["data"]
-    except Exception:
-        rows = []
+    rows = []
+    for _pg in (1,2):
+        try:
+            d = jget(f"https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2516&num=50&page={_pg}", 15)
+            rows += d["result"]["data"]
+        except Exception:
+            pass
     for x in rows:
         title = _clean_text(x.get("title", ""))
         content = _clean_text(x.get("intro") or x.get("summary") or x.get("content") or "")
-        if not title or any(m in title for m in FOREIGN_MARKERS) or "-W" in title or "-B " in title or title.endswith("-B"):
+        if not title or any(m in title for m in FOREIGN_MARKERS) or any(k in title for k in ("访韩","赴韩","访日","赴日","访美","赴美","访欧","赴欧")) or "-W" in title or "-B " in title or title.endswith("-B") or "/hkstock/" in str(x.get("url","")) or "/usstock/" in str(x.get("url","")):
             continue
         out.append({"source": "新浪财经", "time": time.strftime("%m-%d %H:%M", time.gmtime(int(x.get("ctime", 0)) + 28800)),
                     "title": title, "content": content or title, "url": x.get("url", "")})
-        if len(out) >= 22:
+        if len(out) >= 26:
             break
     seen = {x["title"] for x in out}
-    hot = [x for x in _allnet_hot() if x["title"] not in seen][:8]
-    return _grade_sort((out + hot)[:30])
+    hot = [x for x in _allnet_hot() if x["title"] not in seen][:10]
+    return _grade_sort(_ensure_bodies(out + hot))[:30]
 
 def _sina_foreign():
     """新浪滚动里含华尔街/美股/美联储等的条目归国外栏，不进国内栏。"""
@@ -397,7 +418,134 @@ def _foreign_news_compute():
     out=[x for x in out if _re2.search(r"[\u4e00-\u9fff]",x["title"])]
     seen={x["title"] for x in out}
     out += [x for x in _wscn_foreign() if x["title"] not in seen]
-    return _grade_sort(out[:30])
+    return _grade_sort(_ensure_bodies(out))[:30]
+
+_ARTICLE_CACHE={}
+def fetch_article(url):
+    """点新闻爬原文正文段落。抓不到/付费墙返回 summary_only，由前端用快讯全文或公开摘要并标明，不编造。"""
+    import html as _html, socket, ipaddress
+    url=(url or "").strip()
+    u=urllib.parse.urlparse(url)
+    if u.scheme not in ("http","https") or not u.hostname:
+        return {"ok":False,"kind":"summary","body":"","note":"无原文链接"}
+    host=u.hostname.lower()
+    if host in ("localhost",) or host.endswith(".local"):
+        return {"ok":False,"kind":"summary","body":"","note":"链接不可用"}
+    try:
+        for info in socket.getaddrinfo(host,None):
+            ip=ipaddress.ip_address(info[4][0])
+            # 198.18/15 是代理/基准段（部分环境 DNS 解析到此段），非局域网，放行
+            if ip in ipaddress.ip_network("198.18.0.0/15"):
+                continue
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                return {"ok":False,"kind":"summary","body":"","note":"链接不可用"}
+    except Exception:
+        return {"ok":False,"kind":"summary","body":"","note":"原文站点无法解析"}
+    if "wallstreetcn.com" in host:
+        # 快讯页是信息流，通用抓取会串入其他条目；用接口里的快讯全文
+        return {"ok":False,"kind":"flash","body":"","note":"快讯全文"}
+    hit=_ARTICLE_CACHE.get(url)
+    if hit and time.time()-hit[0]<3600:
+        return hit[1]
+    try:
+        req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15","Accept-Language":"zh-CN,zh;q=0.9,en;q=0.8"})
+        with urllib.request.urlopen(req,timeout=5) as r:
+            rawb=r.read(2000000)
+            ctype=r.headers.get_content_charset() or ""
+        text=None
+        for enc in [ctype,"utf-8","gb18030"]:
+            if not enc: continue
+            try:
+                text=rawb.decode(enc);break
+            except Exception:
+                continue
+        if text is None:
+            text=rawb.decode("utf-8","ignore")
+    except Exception as e:
+        return {"ok":False,"kind":"summary","body":"","note":"原文抓取失败（"+type(e).__name__+"），以下为公开摘要"}
+    paras=[]
+    # JSON-LD articleBody 优先
+    for m in re.finditer(r'"articleBody"\s*:\s*"((?:[^"\\]|\\.)*)"',text):
+        try:
+            body=json.loads('"'+m.group(1)+'"')
+            paras=[_clean_text(x) for x in re.split(r"\n+",body) if len(_clean_text(x))>=25]
+            if paras: break
+        except Exception:
+            pass
+    if not paras:
+        h=re.sub(r"(?is)<(script|style|nav|footer|header|aside|form|iframe|noscript)[^>]*>.*?</\1>"," ",text)
+        # 优先 article/main 区块
+        blocks=re.findall(r"(?is)<article[^>]*>(.*?)</article>",h) or re.findall(r"(?is)<main[^>]*>(.*?)</main>",h)
+        scope=" ".join(blocks) if blocks else h
+        seen=set()
+        _junk=("版权所有","免责声明","关注我们","扫码","相关阅读","责任编辑","广告","Copyright","All rights reserved","cookie","订阅","登录后","付费","会员专享","点击查看","来源：","原标题","编辑：","记者：","本文来自","未经授权","转载请","风险提示：本","投资需谨慎","据此操作","不构成投资建议")
+        for m in re.finditer(r"(?is)<p[^>]*>(.*?)</p>",scope):
+            t=_clean_text(re.sub(r"(?is)<br\s*/?>"," ",m.group(1)))
+            if len(t)<25 or t in seen: continue
+            if any(j in t for j in _junk) and len(t)<160: continue
+            if t.count("http")>1: continue
+            seen.add(t);paras.append(t)
+            if len(paras)>=40 or sum(len(x) for x in paras)>12000: break
+    # 正文不在 <p> 的站（财联社/东财详情页正文在 div 或内嵌 JSON）兜底扫长文本
+    if sum(len(x) for x in paras)<300:
+        h2=re.sub(r"(?is)<(script|style|nav|footer|header|aside|form|iframe|noscript)[^>]*>.*?</\1>"," ",text)
+        seen2=set(paras)
+        for m in re.finditer(r"(?is)<(?:div|section)[^>]*>([^<]{60,1200})</(?:div|section)>",h2):
+            t=_clean_text(m.group(1))
+            if len(t)>=60 and t not in seen2 and not any(j in t for j in ("版权所有","免责声明","扫码","相关阅读","责任编辑","机器人","robot","captcha","JavaScript")):
+                seen2.add(t);paras.append(t)
+            if sum(len(x) for x in paras)>6000 or len(paras)>=30: break
+        if sum(len(x) for x in paras)<300:
+            for m in re.finditer(r'"(?:content|articleBody|body)"\s*:\s*"((?:[^"\\]|\\.){80,4000})"',text):
+                try: t=_clean_text(json.loads('"'+m.group(1)+'"'))
+                except Exception: continue
+                if len(t)>=80 and t not in seen2 and "<" not in t[:20]:
+                    paras.append(t);break
+    paras=[x for x in paras if not any(j in x for j in ("不是机器人","not a robot","enable JavaScript","JavaScript","cookie","Cookie","服务条款"))]
+    total=sum(len(x) for x in paras)
+    if total<120:
+        # meta description 公开摘要
+        m=re.search(r'(?is)<meta[^>]+(?:name|property)=["\'](?:description|og:description)["\'][^>]+content=["\']([^"\']+)',text)
+        desc=_clean_text(_html.unescape(m.group(1))) if m else ""
+        out={"ok":bool(desc),"kind":"summary","body":desc,"note":"原文正文不可得（可能付费墙/动态页），以下为公开摘要","url":url}
+        _ARTICLE_CACHE[url]=(time.time(),out);return out
+    # 国外英文正文译中文要点
+    sample=" ".join(paras[:3])
+    zh_chars=len(re.findall(r"[\u4e00-\u9fff]",sample)); en_words=len(re.findall(r"[A-Za-z]{3,}",sample))
+    note="原文正文"
+    if en_words>30 and zh_chars<20:
+        zh=_translate_zh(paras[:12])
+        if any(a!=b for a,b in zip(paras[:12],zh)):
+            paras=zh;note="中文要点（译自原文正文）"
+        else:
+            note="原文正文（翻译暂不可用）"
+    _body="\n\n".join(paras)
+    for _junk_phrase in ("下载客户端","登录 加载中...","加载中...","查看股票机会","深度切片 分享"):
+        _body=_body.replace(_junk_phrase," ")
+    out={"ok":True,"kind":"full","body":_body.strip(),"paragraphs":len(paras),"note":note,"url":url}
+    _ARTICLE_CACHE[url]=(time.time(),out);return out
+
+
+def _ensure_bodies(out):
+    """铁律预检：列表每条必须点开有来源+正文。预抓原文附body，空壳（正文<50字或只有标题）直接过滤不上列表。"""
+    def one(n):
+        title=(n.get("title") or "").strip(); content=(n.get("content") or "").strip()
+        if not title or not (n.get("source") or "").strip():
+            return None
+        if len(content)>=200 and content!=title:
+            n["body"]=content[:4000];n["body_note"]="快讯全文";return n
+        d=fetch_article(n.get("url","")) if n.get("url") else {"kind":"summary","body":"","note":"无原文链接"}
+        body=(d.get("body") or "").strip()
+        if d.get("kind")=="full" and len(body)>=200:
+            n["body"]=body[:4000];n["body_note"]=d.get("note") or "原文正文";return n
+        if len(content)>=50 and content!=title and len(content)>=len(body):
+            n["body"]=content[:4000];n["body_note"]="快讯全文" if d.get("kind")=="flash" else "公开摘要";return n
+        if len(body)>=50 and body!=title:
+            n["body"]=body[:4000];n["body_note"]=d.get("note") or "公开摘要";return n
+        return None
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        return [x for x in ex.map(one,out) if x]
+
 
 def _calendar_compute():
     root = ET.fromstring(raw("https://nfs.faireconomy.media/ff_calendar_thisweek.xml", 300, "utf-8", "https://www.forexfactory.com/"))
@@ -665,8 +813,8 @@ def _night_bundle_compute():
 def akshare_bundle(): return _swr("akshare", _akshare_bundle_compute, 60)
 def openbb_bundle(): return _swr("openbb", _openbb_bundle_compute, 60)
 def cockpit_bundle(): return _swr("cockpit", _cockpit_bundle_compute, 120)
-def domestic_news(): return _swr("news_cn", _domestic_news_compute, 30)
-def foreign_news(): return _swr("news_en", _foreign_news_compute, 60)
+def domestic_news(): return _swr("news_cn", _domestic_news_compute, 90)
+def foreign_news(): return _swr("news_en", _foreign_news_compute, 120)
 def pool_and_limit(): return _swr("pool", _pool_and_limit_compute, 15)
 def calendar(): return _swr("calendar", _calendar_compute, 300)
 def themes(): return _swr("themes", _themes_compute, 60)
@@ -1130,7 +1278,19 @@ let _ks=[];function draw(ks){_ks=ks||[];let x=k.getContext('2d'),W=k.width,H=k.h
 k.addEventListener('pointermove',e=>{if(!_ks.length)return;let r=k.getBoundingClientRect(),a=_ks.slice(-120),i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*1100-55)/((1100-70)/a.length))));let v=a[i];kTip.innerHTML=`${v[0]} 开${v[1]} 收<b class="${v[2]>=v[1]?'up':'down'}">${v[2]}</b> 高${v[3]} 低${v[4]} 量${(v[5]/10000).toFixed(0)}万手`;draw(_ks);let x=k.getContext('2d'),px=55+i*(1030/a.length);x.strokeStyle='#7ee7ff';x.setLineDash([5,5]);x.beginPath();x.moveTo(px,25);x.lineTo(px,300);x.stroke();x.setLineDash([])});
 let _newsStore={cn:[],en:[]},_newsSide='cn',_seenNews=new Set(),_newsFirst=true;
 const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent='来源：'+(n.source||'未知来源')+'　·　'+(n.time&&n.time.length>5?n.time:'今日')+(n.grade?'　·　'+n.grade:'');readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}
+async function openNews(side,i){let n=_newsStore[side][i];if(!n)return;const meta='来源：'+(n.source||'未知来源')+'　·　'+(n.time&&n.time.length>5?n.time:'今日')+(n.grade?'　·　'+n.grade:'');readerMeta.textContent=meta;readerTitle.textContent=n.title;reader.style.display='block';reader.scrollTop=0;
+ const fallback=(n.content&&n.content.trim()&&n.content.trim()!==n.title.trim())?n.content.trim():'';
+ if(n.body){readerMeta.textContent=meta+'　·　'+(n.body_note||'正文');readerBody.textContent=n.body;return}
+ if(!n.url){readerBody.textContent=fallback?('【快讯全文】\n\n'+fallback):'暂无原文链接，来源：'+(n.source||'未知来源');return}
+ readerBody.textContent='正在抓取原文正文…';
+ try{let r=await fetch('/api/article?url='+encodeURIComponent(n.url));let d=await r.json();
+  if(d.kind==='full'&&d.body){readerMeta.textContent=meta+'　·　'+(d.note||'原文正文');readerBody.textContent=d.body}
+  else if(d.kind==='flash'&&fallback){readerMeta.textContent=meta+'　·　快讯全文';readerBody.textContent=fallback}
+  else if(fallback&&fallback.length>=(d.body||'').length){readerMeta.textContent=meta+'　·　'+(d.note||'公开摘要');readerBody.textContent=fallback}
+  else if(d.body){readerMeta.textContent=meta+'　·　'+(d.note||'公开摘要');readerBody.textContent=d.body}
+  else{readerMeta.textContent=meta;readerBody.textContent=(d.note||'原文正文抓不到')+'。来源：'+(n.source||'未知来源')+'，不编造正文。'}
+ }catch(e){readerBody.textContent=fallback?('【公开摘要】\n\n'+fallback):'原文抓取失败，来源：'+(n.source||'未知来源')}}
+
 function newsHtml(list,side){
   let today=new Date(Date.now()+8*3600e3).toISOString().slice(5,10);
   let rows=list.map((n,i)=>{
@@ -1358,7 +1518,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v50-news-single';
+const CACHE='jiheng-shell-v52-news-article2';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1436,7 +1596,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-50-news-single", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-52-news-article2", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
@@ -1458,6 +1618,8 @@ class H(BaseHTTPRequestHandler):
                     self.sendj({"dataset": ds, "rows": fn(), "updated": bjfull()})
                 else:
                     self.sendj(akshare_bundle())
+            elif u.path == "/api/article":
+                self.sendj(fetch_article(q.get("url", [""])[0]))
             elif u.path == "/api/search":
                 self.sendj({"results": search_stocks(q.get("q", [""])[0])})
             elif u.path == "/api/stock":
