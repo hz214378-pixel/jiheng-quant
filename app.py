@@ -187,7 +187,7 @@ def index_spark(symbol):
     d = jget(f"https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=5&ma=no&datalen=60", 15)
     return [float(x["close"]) for x in d]
 
-FOREIGN_MARKERS = ["美联储","鲍威尔","特朗普","美股","纳斯达克","道琼斯","标普","纽约股市","纽约尾盘","华尔街","纳指","道指","美债","美国CPI","美国非农","非农数据","彭博","路透","CNBC","Bloomberg","Reuters","美国股市","美元指数","比特币","以太坊","欧洲央行","日本央行","英国央行","韩国股市","日经","恒生指数","港股","以色列","伊朗","乌克兰","俄罗斯","中东","美国总统","美国财政部","美国商务部","白宫","欧盟","英国首相","日本首相"]
+FOREIGN_MARKERS = ["美联储","鲍威尔","特朗普","美股","纳斯达克","道琼斯","标普","纽约股市","纽约尾盘","华尔街","纳指","道指","美债","美国CPI","美国非农","非农数据","彭博","路透","CNBC","Bloomberg","Reuters","美国股市","美元指数","比特币","以太坊","欧洲央行","日本央行","英国央行","韩国股市","日经","恒生指数","港股","以色列","伊朗","乌克兰","俄罗斯","中东","美国总统","美国财政部","美国商务部","白宫","欧盟","英国首相","日本首相","美国","韩国","日本","德国","澳大利亚","英国","欧洲","印度","越南","泰国","新加坡","加拿大","法国","意大利","西班牙","巴西","墨西哥","土耳其","沙特","阿联酋","卡塔尔","菲律宾","马来西亚","印尼","巴基斯坦","朝鲜","波兰","荷兰","瑞士","瑞典","挪威","丹麦","芬兰","爱尔兰","奥地利","新西兰","南非","埃及","阿根廷","智利","秘鲁","哥伦比亚","委内瑞拉","古巴","冰岛","希腊","葡萄牙","比利时","捷克","匈牙利","罗马尼亚","保加利亚","克罗地亚","塞尔维亚","立陶宛","拉脱维亚","爱沙尼亚","哈萨克","蒙古","缅甸","柬埔寨","老挝","孟加拉","斯里兰卡","尼泊尔","尼日利亚","肯尼亚","巴拿马","卢森堡"]
 def _clean_text(t):
     import re as _re, html as _html
     t = _re.sub(r"<[^>]+>", " ", t or "")
@@ -231,10 +231,47 @@ def _grade_news(out):
     # 同级同分段内保持时间新到旧：先按时间排再稳定按等级/分数排
     return out
 def _grade_sort(out):
-    # 先时间新到旧（time 为 MM-DD HH:MM 字符串可直接比），再按等级分数稳定排序
-    out.sort(key=lambda x: x.get("time",""), reverse=True)
+    # 星级只做标注；列表严格按时间降序，最新在最上。日期-only(allnet)排在当天有时刻条目之后
     _grade_news(out)
+    def _k(x):
+        t=str(x.get("time",""))
+        return t if len(t)>5 else (t+" 00:00" if t else "00-00 00:00")
+    out.sort(key=_k, reverse=True)
     return out
+_TR_CACHE={}
+_TR_FAIL={}
+def _translate_zh(texts):
+    """国外标题/摘要译中文：批量一次请求+缓存，失败保留原文不编造。"""
+    import time as _tm
+    todo=[t for t in texts if t and t not in _TR_CACHE and _tm.time()-_TR_FAIL.get(t,0)>900 and any("a"<=c.lower()<="z" for c in t)]
+    if todo:
+        import urllib.parse as _up, json as _json
+        joined="\n".join(todo)
+        try:
+            u="https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q="+_up.quote(joined)
+            data=_json.loads(raw(u,4,"utf-8","https://translate.google.com/"))
+            zh="".join(seg[0] for seg in data[0] if seg and seg[0])
+            parts=zh.split("\n")
+            if len(parts)==len(todo):
+                for a,b in zip(todo,parts):
+                    if b.strip(): _TR_CACHE[a]=b.strip()
+        except Exception:
+            pass
+        _fails=0
+        for t in todo[:8]:
+            if t in _TR_CACHE: continue
+            if _fails>=2: break
+            try:
+                u="https://api.mymemory.translated.net/get?q="+_up.quote(t[:450])+"&langpair=en|zh-CN"
+                data=_json.loads(raw(u,3,"utf-8","https://mymemory.translated.net/"))
+                zh=(data.get("responseData") or {}).get("translatedText","")
+                if zh and "QUERY LENGTH" not in zh and "INVALID" not in zh: _TR_CACHE[t]=zh.strip()
+                else: _fails+=1
+            except Exception:
+                _fails+=1
+    for t in todo:
+        if t not in _TR_CACHE: _TR_FAIL[t]=_tm.time()
+    return [_TR_CACHE.get(t,t) for t in texts]
 # allnet.hot：只挑财经/科技/政策进国内栏，娱乐游戏购物明星全过滤
 _HOT_KEEP = ["股","财经","金融","银行","央行","证监会","政策","国务院","财政","税收","关税","贸易","经济","GDP","CPI","PMI","利率","汇率","人民币","基金","债券","期货","黄金","原油","新能源","半导体","芯片","人工智能","大模型","机器人","央企","个税","退市","股价","现金流","监管","A股","上市公司","汽车","电动车","华为","小米","比亚迪","宁德","算力","网络安全","航天","卫星","医药","医保","房地产","楼市","就业","消费","出口","进口","制造业","工业","能源","电力","光伏","锂电","储能","低空","无人机","量子","5G","6G"]
 _HOT_DROP = ["景区","销量","资料片","卡牌","冬促","直降","配置曝光","巴基斯坦","美元","新作","美国","高盛","Anthropic","OpenAI","华尔街","娱乐","游戏","购物","明星","综艺","电影","电视剧","偶像","粉丝","演唱会","直播带货","秒杀","优惠券","抽奖","美食","旅游","景点","网红","八卦","恋情","离婚","结婚","怀孕","选秀","电竞","手游","皮肤","主播","短剧","小说","漫画","动漫","体育","足球","篮球","比赛","冠军","球员","球队","时尚","美妆","穿搭","减肥","养生","星座","运势","宠物","搞笑","段子"]
@@ -255,7 +292,7 @@ def _allnet_hot():
             if not any(k in title for k in _HOT_KEEP):
                 continue
             seen.add(title)
-            out.append({"source": "allnet.hot", "time": bjfull()[5:16], "title": title,
+            out.append({"source": "allnet.hot", "time": bjfull()[5:10], "title": title,
                         "content": title, "url": url if url.startswith("http") else "https://allnet.hot" + url})
             if len(out) >= 10:
                 break
@@ -272,7 +309,7 @@ def _domestic_news_compute():
     for x in rows:
         title = _clean_text(x.get("title", ""))
         content = _clean_text(x.get("intro") or x.get("summary") or x.get("content") or "")
-        if not title or any(m in (title + content) for m in FOREIGN_MARKERS):
+        if not title or any(m in title for m in FOREIGN_MARKERS) or "-W" in title or "-B " in title or title.endswith("-B"):
             continue
         out.append({"source": "新浪财经", "time": time.strftime("%m-%d %H:%M", time.gmtime(int(x.get("ctime", 0)) + 28800)),
                     "title": title, "content": content or title, "url": x.get("url", "")})
@@ -298,6 +335,32 @@ def _sina_foreign():
     except Exception:
         pass
     return out
+def _wscn_foreign():
+    """华尔街见闻美股/外汇频道中文快讯作国外栏主力，剔A股频道串台。"""
+    out=[]; seen=set()
+    _ent=["OpenAI","英伟达","苹果","微软","特斯拉","亚马逊","谷歌","Meta","台积电","三星","SK海力士","本田","日产","丰田","ASML","阿斯麦","博通","AMD","英特尔","奈飞","迪士尼","波音","空客","辉瑞","礼来","诺和诺德","壳牌","埃克森","雪佛龙","摩根","高盛","花旗","汇丰","瑞银","德银","巴克莱","软银","任天堂","索尼","现代汽车","大众","宝马","奔驰","LVMH","雀巢","联合利华","可口可乐","百事","麦当劳","星巴克","沃尔玛","好市多","甲骨文","Salesforce","Adobe","Palantir","美光","高通","ARM","比特币","以太坊","美元","欧元","日元","英镑","韩元","卢布","卢比","原油","布伦特","WTI","现货黄金","现货白银","伦敦金","伦敦银","美债","欧债","日债","纳指","道指","标普","美股","欧股","日股","韩股","恒生","港股","海外","国际","全球市场","外资"]
+    for ch in ("global-channel","us-stock-channel","forex-channel"):
+        try:
+            d=jget(f"https://api-one-wscn.awtmt.com/apiv1/content/lives?channel={ch}&client=pc&limit=30",8)
+            items=d["data"]["items"]
+        except Exception:
+            continue
+        for it in items:
+            chans=it.get("channels") or []
+            if "a-stock-channel" in chans or "xgb-channel" in chans:
+                continue
+            text=_clean_text(it.get("content_text") or it.get("content") or "")
+            title=_clean_text(it.get("title") or "")
+            if not title:
+                title=text.split("。")[0][:90]
+            if not title or title in seen or len(title)<8:
+                continue
+            if not (any(m in title for m in FOREIGN_MARKERS) or any(m in title for m in _ent)):
+                continue
+            seen.add(title)
+            out.append({"source":"华尔街见闻","time":time.strftime("%m-%d %H:%M",time.gmtime(int(it.get("display_time",0))+28800)),
+                        "title":title,"content":text or title,"url":it.get("uri","")})
+    return out
 RSS = [("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"),
        ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories"),
        ("金融时报", "https://www.ft.com/rss/home")]
@@ -308,7 +371,8 @@ def _foreign_news_compute():
             root = ET.fromstring(raw(url, 30, "utf-8", "https://www.google.com/"))
             for it in root.iter("item"):
                 title = (it.findtext("title") or "").strip()
-                if title:
+                _fin=("stock","market","fed","inflation","rate","tariff","trade","china","chip","oil","gold","bank","earnings","economy","gdp","jobs","treasury","bond","dollar","nasdaq","s&p","dow","nvidia","apple","tesla","microsoft","amazon","alphabet","meta","semiconductor","energy","opec","ecb","boj","yield","investor","shares","futures","crypto","bitcoin")
+                if title and any(k in title.lower() for k in _fin):
                     _pd = (it.findtext("pubDate") or "")
                     try:
                         import email.utils as _eu
@@ -325,6 +389,14 @@ def _foreign_news_compute():
             continue
     seen = {x["title"] for x in out}
     out += [x for x in _sina_foreign() if x["title"] not in seen]
+    out = out[:24]
+    _zh = _translate_zh([x["title"] for x in out] + [x["content"] for x in out])
+    for i,x in enumerate(out):
+        x["title"]=_zh[i]; x["content"]=_zh[len(out)+i]
+    import re as _re2
+    out=[x for x in out if _re2.search(r"[\u4e00-\u9fff]",x["title"])]
+    seen={x["title"] for x in out}
+    out += [x for x in _wscn_foreign() if x["title"] not in seen]
     return _grade_sort(out[:30])
 
 def _calendar_compute():
@@ -919,6 +991,19 @@ section{scroll-margin-top:150px}
 .news-sec h2{margin:6px 0 12px;color:#7ee7ff;font-size:20px}
 .news-col .ntime{display:inline-block;background:#04101f;border:1px solid #123a5c;border-radius:8px;padding:3px 9px;color:#a9cbe8;font-size:12.5px;position:relative;z-index:2;margin-bottom:10px}
 .news-grid{margin-top:6px}
+.news-single{max-width:880px;margin:0 auto;width:100%}
+.news-tabs{display:flex;gap:14px;margin:14px 0 6px}
+.news-tabs button{flex:1;padding:15px 10px;font-size:17px;font-weight:850;border-radius:14px;background:#071426;border:1px solid #1e4d7a;color:#a9cbe8;cursor:pointer}
+.news-tabs button.on{background:linear-gradient(90deg,#00b37a,#0077ff);color:#fff;border-color:transparent}
+.news-single .ntime{display:block;margin:10px 2px 4px;color:#7d9db8;font-size:13px}
+.news-single .scrollbox{height:min(68vh,660px);padding:0 6px}
+.news-single .newsitem{gap:16px;padding:24px 4px;border-bottom:1px solid #1b3a5c}
+.news-single .newsitem .nnum{width:36px;font-size:20px;padding-top:3px}
+.news-single .newsitem b{font-size:17.5px;line-height:1.65;font-weight:850}
+.news-single .newsitem .nmeta{margin-top:11px;font-size:13.5px;line-height:1.6}
+.newbadge{display:inline-block;background:#ff3860;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:850;margin-right:8px;vertical-align:2px}
+.news-end{padding:34px 10px 44px;text-align:center;color:#7d9db8;font-size:14.5px;line-height:1.8}
+@media(max-width:640px){.news-single .scrollbox{height:64vh;padding:0 2px}.news-single .newsitem{padding:22px 2px;gap:12px}.news-single .newsitem b{font-size:16.5px}.news-single .newsitem .nnum{width:30px;font-size:18px}.news-tabs button{padding:14px 8px;font-size:16px}}
 </style>
 <div id=boot><div class=boot-sub>浩哥的量化看板 · JIHENG QUANT</div><div class=boot-logo>玑衡量化终端</div><div class=boot-tag>18个板块 · 实时行情 · 资金风向 · 龙虎榜游资 · 风险雷达</div><div class=boot-bar><i></i></div><div id=bootMsg>正在连接实时行情…</div><div id=bootTip>首次打开服务器唤醒稍慢，精彩马上就来</div><div class=boot-chips><span>大盘总览</span><span>行情K线·个股</span><span>选股池</span><span>情绪周期</span><span>题材涨停</span><span>资金风向</span><span>龙虎榜游资</span><span>风险雷达</span><span>板块轮动</span><span>每日复盘</span><span>夜盘联动</span><span>重要新闻</span><span>VIP消息</span><span>财经日历</span><span>大宗商品</span><span>虚拟资产</span><span>全栈数据</span><span>策略蒸馏</span></div><button onclick="document.getElementById('boot').classList.add('done')">先看看板块 ›</button></div>
 <header><div class=fontbtns><button onclick="fontSize(-1)">A-</button><button onclick="fontSize(1)">A+</button></div><div class=brand><div class=sub>浩哥的量化看板 · JIHENG QUANT</div><h1>玑 衡<span>量化终端</span></h1><small id=status>北京时间 加载中…</small></div><div class=headright><span class=clockbox><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#00f5a0"></i> <span id=tradeState>实时</span> <b id=clock></b></span><button id=installBtn>📲 安装APP</button></div></header>
@@ -970,7 +1055,7 @@ section{scroll-margin-top:150px}
 <section class="card wide" data-sec="每日复盘"><h2>📋 每日复盘 · 明日看点 <small id=reviewTime></small></h2><div id=dailyReview><div class=skel></div><div class=skel></div></div></section>
 <section class="card wide" data-sec="新股打新"><h2>🆕 新股打新 <small id=ipoTime></small></h2><div id=ipoList><div class=skel></div><div class=skel></div></div></section>
 <section class="card wide" data-sec="夜盘联动"><h2>🌙 夜盘联动 <small id=nightTime></small></h2><div id=nightLink><div class=skel></div><div class=skel></div></div></section>
-<section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻</h2><div class=news-grid><div class=news-col><h3 style="color:#ff7a90">国内新闻</h3><small class=ntime id=newsCnTime></small><div class="scrollbox news-scroll" data-speed="0.45"><div class=scrollin id=newsCn><div class=skel></div><div class=skel></div></div></div></div><div class=news-col><h3 style="color:#6fd3ff">国外新闻</h3><small class=ntime id=newsEnTime></small><div class="scrollbox news-scroll" data-speed="0.34"><div class=scrollin id=newsEn><div class=skel></div><div class=skel></div></div></div></div></div></section>
+<section class="wide news-sec" data-sec="重要新闻"><h2>重要新闻 <small>最新在最上 · 今天叠加</small></h2><div class=news-single><div class=news-tabs><button id=tabCn class=on onclick="switchNews('cn')">国内新闻</button><button id=tabEn onclick="switchNews('en')">国外新闻</button></div><small class=ntime id=newsTime></small><div class="scrollbox news-scroll" id=newsBox><div class=scrollin id=newsList><div class=skel></div><div class=skel></div></div></div></div></section>
 
 <section class="card third" data-sec="财经日历"><h2>财经日历 · 本周重要</h2><div id=cal><div class=skel></div><div class=skel></div></div></section>
 <section class="card third" data-sec="大宗商品"><h2>大宗商品 <small id=commTime></small></h2><div id=comm><div class=skel></div><div class=skel></div></div></section>
@@ -1043,40 +1128,63 @@ let _ks=[];function draw(ks){_ks=ks||[];let x=k.getContext('2d'),W=k.width,H=k.h
  vx.fillStyle='#8fb8d8';vx.font='14px sans-serif';vx.fillText('成交量',55,14)}
 
 k.addEventListener('pointermove',e=>{if(!_ks.length)return;let r=k.getBoundingClientRect(),a=_ks.slice(-120),i=Math.max(0,Math.min(a.length-1,Math.round(((e.clientX-r.left)/r.width*1100-55)/((1100-70)/a.length))));let v=a[i];kTip.innerHTML=`${v[0]} 开${v[1]} 收<b class="${v[2]>=v[1]?'up':'down'}">${v[2]}</b> 高${v[3]} 低${v[4]} 量${(v[5]/10000).toFixed(0)}万手`;draw(_ks);let x=k.getContext('2d'),px=55+i*(1030/a.length);x.strokeStyle='#7ee7ff';x.setLineDash([5,5]);x.beginPath();x.moveTo(px,25);x.lineTo(px,300);x.stroke();x.setLineDash([])});
-let _newsStore={cn:[],en:[]};const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent='来源：'+(n.source||'未知来源')+'　·　'+(n.time||'')+(n.grade?'　·　'+n.grade:'');readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}const newsHtml=(list,side)=>{let h='<div class=timeline>'+list.map((n,i)=>`<div class=newsitem onclick="openNews('${side}',${i})"><span class="nnum${i<3?' hot':''}">${i+1}</span><div class=nmain><b>${esc(n.title)}</b><div class=nmeta><span class=src>${esc(n.source||'未知来源')}</span> · ${esc(n.time)}　<span class="grade g${n.level||1}">${esc(n.grade||'')}</span></div></div></div>`).join('')+'</div>';return h+h+h};
-const assetHtml=list=>'<table><tr><th>品种</th><th>价格</th><th>涨跌</th></tr>'+list.map(a=>`<tr><td>${a.name}</td><td>${a.price??'—'} <small>${a.unit} ${a.data_time||''}</small></td><td class="${cls(a.pct)}">${sgn(a.pct)}%</td></tr>`).join('')+'</table>';
-document.querySelectorAll('.news-scroll').forEach(box=>{
- let active=0,startY=0,startTop=0,moved=false,suppressUntil=0,resumeAt=0,lastT=performance.now(),wrapping=false;
- const pxPerSec=parseFloat(box.dataset.speed||'0.4')*60;
- const seg=()=>box.scrollHeight/3;
- const normalize=()=>{const h=seg();if(h<=box.clientHeight||wrapping)return;wrapping=true;
-   if(box.scrollTop<h*0.5)box.scrollTop+=h;else if(box.scrollTop>=h*1.5)box.scrollTop-=h;wrapping=false};
- const begin=y=>{active++;resumeAt=Infinity;startY=y;startTop=box.scrollTop;moved=false};
- const move=y=>{if(active&&Math.abs(y-startY)>8)moved=true};
- const end=()=>{active=Math.max(0,active-1);if(moved||Math.abs(box.scrollTop-startTop)>8)suppressUntil=Date.now()+500;
-   if(!active)resumeAt=Date.now()+3000};
- box.addEventListener('pointerdown',e=>begin(e.clientY),{passive:true});
- box.addEventListener('pointermove',e=>move(e.clientY),{passive:true});
- ['pointerup','pointercancel'].forEach(ev=>box.addEventListener(ev,end,{passive:true}));
- box.addEventListener('touchstart',e=>{if(e.touches[0])begin(e.touches[0].clientY)},{passive:true});
- box.addEventListener('touchmove',e=>{if(e.touches[0])move(e.touches[0].clientY)},{passive:true});
- ['touchend','touchcancel'].forEach(ev=>box.addEventListener(ev,end,{passive:true}));
- box.addEventListener('wheel',()=>{resumeAt=Date.now()+3000},{passive:true});
- box.addEventListener('scroll',()=>{normalize();
-   if(!active&&Date.now()<resumeAt)resumeAt=Date.now()+2500},{passive:true});
- box.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopPropagation()}},true);
- (function tick(t){
-   const dt=Math.min(50,t-lastT);lastT=t;
-   if(!document.hidden&&box.offsetParent!==null){
-     const h=seg();
-     if(h>box.clientHeight){
-       if(box.scrollTop<1)box.scrollTop=h;
-       else if(!active&&Date.now()>=resumeAt){box.scrollTop+=pxPerSec*dt/1000;normalize()}
-     }
-   }
-   requestAnimationFrame(tick);
- })(performance.now());
-});
+let _newsStore={cn:[],en:[]},_newsSide='cn',_seenNews=new Set(),_newsFirst=true;
+const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function openNews(side,i){let n=_newsStore[side][i];if(!n)return;readerMeta.textContent='来源：'+(n.source||'未知来源')+'　·　'+(n.time&&n.time.length>5?n.time:'今日')+(n.grade?'　·　'+n.grade:'');readerTitle.textContent=n.title;readerBody.textContent=n.content||n.title;reader.style.display='block'}
+function newsHtml(list,side){
+  let today=new Date(Date.now()+8*3600e3).toISOString().slice(5,10);
+  let rows=list.map((n,i)=>{
+    let isNew=!_newsFirst&&!_seenNews.has(side+'|'+n.title);
+    let tm=n.time&&n.time.length>5?esc(n.time):'今日热榜';
+    return `<div class=newsitem onclick="openNews('${side}',${i})"><span class="nnum${i<3?' hot':''}">${i+1}</span><div class=nmain><b>${isNew?'<span class=newbadge>新</span>':''}${esc(n.title)}</b><div class=nmeta><span class=src>${esc(n.source||'未知来源')}</span> · ${tm}　<span class="grade g${n.level||1}">${esc(n.grade||'')}</span></div></div></div>`}).join('');
+  let todayCount=list.filter(n=>String(n.time||'').startsWith(today)).length;
+  return '<div class=timeline>'+rows+'</div><div class=news-end>— 已到底 · 今日共 '+todayCount+' 条（本栏共 '+list.length+' 条）—<br><small>最新消息在最上面，新到的会标「新」</small></div>';
+}
+function renderNews(keepScroll){
+  const box=document.getElementById('newsBox'),el=document.getElementById('newsList');
+  if(!box||!el)return;
+  const top=keepScroll?box.scrollTop:0;
+  el.innerHTML=newsHtml(_newsStore[_newsSide]||[],_newsSide);
+  box.scrollTop=top;
+  ['cn','en'].forEach(sd=>(_newsStore[sd]||[]).forEach(n=>_seenNews.add(sd+'|'+n.title)));
+  _newsFirst=false;
+}
+function switchNews(side){
+  _newsSide=side;
+  document.getElementById('tabCn').classList.toggle('on',side==='cn');
+  document.getElementById('tabEn').classList.toggle('on',side==='en');
+  renderNews(false);
+  const box=document.getElementById('newsBox');if(box)box.scrollTop=0;
+}
+(function(){
+  const box=document.getElementById('newsBox');if(!box)return;
+  let active=0,startY=0,startTop=0,moved=false,suppressUntil=0,resumeAt=Date.now()+4000,bottomPauseUntil=0,lastT=performance.now();
+  const begin=y=>{active++;resumeAt=Infinity;startY=y;startTop=box.scrollTop;moved=false};
+  const move=y=>{if(active&&Math.abs(y-startY)>8)moved=true};
+  const end=()=>{active=Math.max(0,active-1);if(moved||Math.abs(box.scrollTop-startTop)>8)suppressUntil=Date.now()+500;if(!active)resumeAt=Date.now()+3000};
+  box.addEventListener('pointerdown',e=>begin(e.clientY),{passive:true});
+  box.addEventListener('pointermove',e=>move(e.clientY),{passive:true});
+  ['pointerup','pointercancel'].forEach(ev=>box.addEventListener(ev,end,{passive:true}));
+  box.addEventListener('touchstart',e=>{if(e.touches[0])begin(e.touches[0].clientY)},{passive:true});
+  box.addEventListener('touchmove',e=>{if(e.touches[0])move(e.touches[0].clientY)},{passive:true});
+  ['touchend','touchcancel'].forEach(ev=>box.addEventListener(ev,end,{passive:true}));
+  box.addEventListener('wheel',()=>{resumeAt=Date.now()+3000},{passive:true});
+  box.addEventListener('scroll',()=>{if(!active&&Date.now()<resumeAt)resumeAt=Date.now()+2500},{passive:true});
+  box.addEventListener('click',e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopPropagation()}},true);
+  (function tick(t){
+    const dt=Math.min(50,t-lastT);lastT=t;
+    if(!document.hidden&&box.offsetParent!==null&&!active&&Date.now()>=resumeAt){
+      const max=box.scrollHeight-box.clientHeight;
+      if(max>10){
+        if(box.scrollTop>=max-2){
+          if(!bottomPauseUntil)bottomPauseUntil=Date.now()+4000;
+          else if(Date.now()>=bottomPauseUntil){box.scrollTop=0;bottomPauseUntil=0;resumeAt=Date.now()+4000}
+        }else{bottomPauseUntil=0;box.scrollTop+=24*dt/1000}
+      }
+    }
+    requestAnimationFrame(tick);
+  })(performance.now());
+})();
 let _bootDone=false,_bootMsgs=['正在连接实时行情…','拉取指数与题材…','整理资金风向与龙虎榜…','加载风险雷达与重要新闻…'],_bootMi=0;
 let _bootMsgTimer=setInterval(()=>{let e=document.getElementById('bootMsg');if(e&&!_bootDone)e.textContent=_bootMsgs[++_bootMi%_bootMsgs.length]},4000);
 let _bootTimer=setTimeout(()=>{let t=document.getElementById('bootTip');if(t)t.textContent='行情还在路上，已先打开页面，可下拉或刷新重试';setTimeout(hideBoot,1800)},25000);
@@ -1093,7 +1201,7 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
   let _ls=document.getElementById('heroLimitSub');if(_ls)_ls.textContent='异动入池 '+((d.pool||[]).length)+'只';
   let _ht=document.getElementById('heroTime');if(_ht)_ht.textContent='数据 '+d.updated+' 北京时间';}catch(e){}
 
- [commTime,cryptoTime].forEach(e=>e.textContent='更新 '+d.updated);const _newsSync='更新 北京时间 '+d.updated;newsCnTime.textContent=_newsSync;newsEnTime.textContent=_newsSync;
+ [commTime,cryptoTime].forEach(e=>e.textContent='更新 '+d.updated);newsTime.textContent='更新 北京时间 '+d.updated+' · 最新在最上';
  radarData=d.market_eq||[];drawRadar();marketEq.innerHTML=eqHtml(radarData);
  themes.innerHTML=(d.themes||[]).slice(0,3).map((t,i)=>`<div class=theme onclick="loadStock('${t.leader_code}')"><span style="color:#ffd166;font-weight:700">TOP ${i+1}</span> <span class="${cls(t.pct)}">${sgn(t.pct)}%</span><h3>${t.name}</h3><small>${t.count}只成分 · 成交额 ${(t.amount/1e8).toFixed(1)}亿</small><p>核心股 <b>${t.leader}</b> ${t.leader_code} <span class="${cls(t.leader_pct)}">${sgn(t.leader_pct)}%</span></p><small>热度衰减R ${t.decay_r??'—'} · 联动传染 ${t.contagion??'—'}</small></div>`).join('')||'';
  themeAll.innerHTML='<small>数据 '+(d.freshness?d.freshness.themes:d.updated)+' 北京时间</small><table><tr><th>行业</th><th>涨幅</th><th>衰减R</th><th>传染</th><th>领涨</th></tr>'+(d.themes||[]).map(t=>`<tr class=click onclick="loadStock('${t.leader_code}')"><td>${t.name}</td><td class="${cls(t.pct)}">${sgn(t.pct)}%</td><td>${t.decay_r??'—'}</td><td>${t.contagion??'—'}</td><td>${t.leader}</td></tr>`).join('')+'</table>';
@@ -1119,7 +1227,7 @@ let _loading=false,_newsHash='';function renderBoard(d){try{
  poolTable.innerHTML='<tr><th>股票</th><th>方程融合</th><th>涨幅</th><th>现价</th><th>成交额</th><th>换手</th><th>量比</th><th>RSI</th><th>市盈率</th><th>市值(亿)</th></tr>'
   +d.pool.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b><br><small>${s.code} · ${s.board||''}</small></td><td><span class=eqbadge>${s.eq??'—'}</span></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${(s.amount/1e8).toFixed(1)}亿</td><td>${s.turnover}%</td><td>${s.ind?s.ind.vol_ratio:'—'}</td><td>${s.ind?s.ind.rsi:'—'}</td><td>${s.per?s.per.toFixed(1):'—'}</td><td>${s.mktcap?(s.mktcap/10000).toFixed(0):'—'}</td></tr>`).join('');
  limitup.innerHTML='<small>数据 '+(d.freshness?d.freshness.limitup:d.updated)+' 北京时间</small><table><tr><th>股票</th><th>涨幅</th><th>现价</th><th>换手</th><th>成交额</th></tr>'+d.limitup.map(s=>`<tr class=click onclick="loadStock('${s.code}')"><td><b>${s.name}</b> <small>${s.code}</small></td><td class=up>${sgn(s.pct)}%</td><td>${s.price}</td><td>${s.turnover}%</td><td>${(s.amount/1e8).toFixed(1)}亿</td></tr>`).join('')+'</table>';
- let _nh=(d.news_cn[0]?.title||'')+(d.news_en[0]?.title||'');if(_nh!=_newsHash){_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};[[newsCn,d.news_cn,'cn'],[newsEn,d.news_en,'en']].forEach(([el,list,side])=>{const box=el.parentElement,off=box.scrollHeight?box.scrollTop-box.scrollHeight/3:0;el.innerHTML=newsHtml(list,side);if(box.scrollHeight)box.scrollTop=box.scrollHeight/3+off})}
+ let _nh=(d.news_cn.length+'|'+(d.news_cn[0]?.title||'')+'|'+d.news_en.length+'|'+(d.news_en[0]?.title||''));if(_nh!=_newsHash){let _first=!_newsHash;_newsHash=_nh;_newsStore={cn:d.news_cn,en:d.news_en};renderNews(!_first)}
  cal.innerHTML='<table><tr><th>事件</th><th>公布时间(北京)</th><th>重要</th><th>公布/预期/前值</th></tr>'+[...d.calendar].slice(-24).reverse().map(e=>`<tr><td>${e.country} ${esc(e.title)}</td><td>${e.bj_date||e.date} ${e.bj_time||e.time}</td><td>${e.impact}</td><td>${e.actual?'<b style="color:#00f5a0">'+esc(e.actual)+'</b>':'待公布'} / ${esc(e.forecast||'—')} / ${esc(e.previous||'—')}</td></tr>`).join('')+'</table><small>含本周历史记录，公布值留档可查</small>';
  try{let _todayBj=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
   // 数据条常显：只滚动当天已公布；当天没有则静态显示今日暂无，不拿往日凑
@@ -1250,7 +1358,7 @@ MANIFEST = {
     ],
 }
 SW_JS = """
-const CACHE='jiheng-shell-v49-news-drag';
+const CACHE='jiheng-shell-v50-news-single';
 const SHELL=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
@@ -1328,7 +1436,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html;charset=utf-8"); self.send_header("Cache-Control", "no-store")
                 self.end_headers(); self.wfile.write(b)
             elif u.path == "/health":
-                self.sendj({"ok": True, "version": "full-public-49-news-drag", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
+                self.sendj({"ok": True, "version": "full-public-50-news-single", "pwa": True, "ready": READY["ready"], "warmed_at": READY["warmed_at"], "uptime_s": round(time.time()-BOOT_TS,1)})
             elif u.path == "/manifest.webmanifest":
                 self.sendb(json.dumps(MANIFEST, ensure_ascii=False).encode(), "application/manifest+json;charset=utf-8", "public,max-age=3600")
             elif u.path == "/sw.js":
